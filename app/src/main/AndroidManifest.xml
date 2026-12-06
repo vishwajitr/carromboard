@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="Carrom" android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:label="Carrom" android:icon="@mipmap/ic_launcher" android:enableOnBackInvokedCallback="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="${admobAppId}" />
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
             <intent-filter>

@@ -1,8 +1,23 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+// Release signing: ~/.carrom-signing/keystore.properties (outside the repo; back up the .jks and passwords)
+val keystoreProps = Properties().apply {
+    File(System.getProperty("user.home"), ".carrom-signing/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
+    signingConfigs {
+        if (keystoreProps.isNotEmpty()) create("release") {
+            storeFile = File(keystoreProps.getProperty("storeFile"))
+            storePassword = keystoreProps.getProperty("storePassword")
+            keyAlias = keystoreProps.getProperty("keyAlias")
+            keyPassword = keystoreProps.getProperty("keyPassword")
+        }
+    }
     namespace = "com.vishwajit.carrom"
     compileSdk = 36
     defaultConfig {
@@ -19,6 +34,10 @@ android {
     buildFeatures { buildConfig = true }
     buildTypes {
         release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             (findProperty("CARROM_ADMOB_APP") as String?)?.let { manifestPlaceholders["admobAppId"] = it }
             (findProperty("CARROM_ADMOB_BANNER") as String?)?.let { buildConfigField("String", "BANNER_ID", "\"$it\"") }
             (findProperty("CARROM_ADMOB_INTERSTITIAL") as String?)?.let { buildConfigField("String", "INTERSTITIAL_ID", "\"$it\"") }
