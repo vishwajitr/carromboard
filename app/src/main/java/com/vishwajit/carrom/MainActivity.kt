@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
+import android.graphics.drawable.GradientDrawable
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -65,11 +67,29 @@ class MainActivity : Activity() {
         }
         banner?.destroy()
         banner = AdView(this).apply { setAdSize(AdSize.BANNER); adUnitId = BuildConfig.BANNER_ID; loadAd(AdRequest.Builder().build()) }
-        setContentView(LinearLayout(this).apply {
+        val d = resources.displayMetrics.density
+        fun pill(label: String, onClick: () -> Unit) = Button(this).apply {
+            text = label; isAllCaps = false; textSize = 15f; minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+            setTextColor(0xFFF4E9D0.toInt()); setPadding((18 * d).toInt(), 0, (18 * d).toInt(), 0)
+            background = GradientDrawable().apply { cornerRadius = 24 * d; setStroke((2 * d).toInt(), 0xFFE9CE96.toInt()) }
+            setOnClickListener { onClick() }
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+            addView(pill("\u2039 Home") { menu() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (44 * d).toInt()))
+            addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(pill("Restart") { play() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (44 * d).toInt()))
+        }
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF1F1A16.toInt())
+            addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(game, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = 24 })
-        })
+            addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (8 * d).toInt() })
+            @Suppress("DEPRECATION")
+            setOnApplyWindowInsetsListener { v, ins -> v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom); ins }
+        }
+        setContentView(root)
     }
 }
