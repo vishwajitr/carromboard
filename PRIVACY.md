@@ -16,4 +16,4 @@ The app is not directed to children under 13.
 If this policy changes, the updated version will be posted at this address with a new date.
 
 ## Contact
-[ADD YOUR CONTACT EMAIL BEFORE SUBMITTING]
+vishwajitrikame@gmail.com
