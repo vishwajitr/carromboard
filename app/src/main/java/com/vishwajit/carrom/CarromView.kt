@@ -205,7 +205,7 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
                 p.style = Paint.Style.STROKE; p.strokeWidth = 2f * sc; p.color = if (active) 0xFF0B1F1E.toInt() else 0xFF7A5C34.toInt(); c.drawCircle(cx, cy, 12f * sc, p)
             }
         }
-        p.textAlign = Paint.Align.CENTER; p.color = 0xFFF4E9D0.toInt(); p.textSize = 44f * sc
+        p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.color = 0xFFF4E9D0.toInt(); p.textSize = 44f * sc
         c.drawText(msg, width / 2f, oy - 85f * sc, p)
         p.textSize = 28f * sc; p.color = 0xFFCDBE9F.toInt()
         val hint = when {
