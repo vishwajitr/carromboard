@@ -22,11 +22,12 @@ import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 
 class MainActivity : Activity() {
     private var vsAi = true
+    private var level = 1
     private var inGame = false
     private var interstitial: InterstitialAd? = null
     private var banner: AdView? = null
 
-    override fun onCreate(b: Bundle?) { super.onCreate(b); MobileAds.initialize(this); loadInterstitial(); menu() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); level = getSharedPreferences("carrom", 0).getInt("level", 1); MobileAds.initialize(this); loadInterstitial(); menu() }
 
     override fun onDestroy() { banner?.destroy(); super.onDestroy() }
 
@@ -53,6 +54,17 @@ class MainActivity : Activity() {
         inGame = false
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(80, 0, 80, 0); setBackgroundColor(0xFF1F1A16.toInt()) }
         col.addView(TextView(this).apply { text = "CARROM"; textSize = 44f; gravity = Gravity.CENTER; setTextColor(0xFFF4E9D0.toInt()); letterSpacing = 0.18f; setPadding(0, 0, 0, 48) })
+        val dn = resources.displayMetrics.density
+        col.addView(TextView(this).apply { text = "COMPUTER DIFFICULTY"; textSize = 12f; letterSpacing = 0.15f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, 0, 0, (8 * dn).toInt()) })
+        col.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            for ((i, name) in LEVELS.withIndex()) addView(Button(this@MainActivity).apply {
+                text = name; isAllCaps = false; textSize = 14f; minHeight = 0; minimumHeight = 0
+                setTextColor(if (i == level) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt())
+                background = GradientDrawable().apply { cornerRadius = 36f; if (i == this@MainActivity.level) setColor(0xFFE9CE96.toInt()) else setStroke(3, 0xFFE9CE96.toInt()) }
+                setOnClickListener { level = i; getSharedPreferences("carrom", 0).edit().putInt("level", i).apply(); menu() }
+            }, LinearLayout.LayoutParams(0, (44 * dn).toInt(), 1f).apply { setMargins((4 * dn).toInt(), 0, (4 * dn).toInt(), 0) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = (20 * dn).toInt() })
         for ((label, ai) in listOf("Vs Computer" to true, "2 Players" to false))
             col.addView(Button(this).apply { text = label; setTextColor(if (ai) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt()); background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 36f; if (ai) setColor(0xFF1FA3A0.toInt()) else setStroke(4, 0xFFE9CE96.toInt()) }; setOnClickListener { vsAi = ai; play() } })
         setContentView(col)
@@ -60,7 +72,7 @@ class MainActivity : Activity() {
 
     private fun play(): Unit {
         inGame = true
-        val game = CarromView(this, vsAi) { result ->
+        val game = CarromView(this, vsAi, level) { result ->
             AlertDialog.Builder(this).setTitle("Game over").setMessage(result).setCancelable(false)
                 .setPositiveButton("Play again") { _, _ -> afterAd { play() } }
                 .setNegativeButton("Menu") { _, _ -> afterAd { menu() } }.show()

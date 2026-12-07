@@ -9,11 +9,11 @@ const val STRIKER = 0
 const val WHITE = 1
 const val BLACK = 2
 const val QUEEN = 3
-const val POCKET_R = 50f
+const val POCKET_R = 30f
 const val FRICTION = 1.3f      // velocity decay per second (exp)
 val POCKETS = arrayOf(
-    floatArrayOf(45f, 45f), floatArrayOf(B - 45f, 45f),
-    floatArrayOf(45f, B - 45f), floatArrayOf(B - 45f, B - 45f)
+    floatArrayOf(30f, 30f), floatArrayOf(B - 30f, 30f),
+    floatArrayOf(30f, B - 30f), floatArrayOf(B - 30f, B - 30f)
 )
 
 class Disc(val type: Int, var x: Float, var y: Float, val r: Float, val m: Float) {

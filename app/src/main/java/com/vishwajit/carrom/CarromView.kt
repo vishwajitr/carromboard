@@ -16,10 +16,12 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.sin
 
-class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (String) -> Unit) : View(ctx) {
+val LEVELS = arrayOf("Easy", "Medium", "Hard")
+
+class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int, private val onOver: (String) -> Unit) : View(ctx) {
     private val H = 1f / 240f
     private val striker = Disc(STRIKER, 500f, 850f, 24f, 2.5f)
-    private val queen = Disc(QUEEN, 500f, 500f, 17f, 1f)
+    private val queen = Disc(QUEEN, 500f, 500f, 18f, 1f)
     private val discs = ArrayList<Disc>()
     private val pocketed = ArrayList<Disc>()
     private var turn = 0            // 0 = white (bottom), 1 = black (top)
@@ -33,13 +35,15 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (S
     private var msg = ""
     private var sc = 1f; private var ox = 0f; private var oy = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val CANCEL_R = 80f      // release the aim inside this ring to cancel the shot
+    private var shotMsg = ""
 
     init { reset() }
 
     private fun baseY() = if (turn == 0) 850f else 150f
     private fun turnMsg() = if (vsAi) (if (turn == 0) "Your turn" else "Computer is thinking...") else name(turn) + " to play"
     private fun own() = turn + 1
-    private fun name(pl: Int) = if (vsAi) (if (pl == 0) "You" else "Computer") else if (pl == 0) "White" else "Black"
+    private fun name(pl: Int) = if (vsAi) (if (pl == 0) "You" else "Computer \u00b7 " + LEVELS[level]) else if (pl == 0) "White" else "Black"
     private fun score(pl: Int) = discs.count { !it.alive && it.type == pl + 1 } + if (queenOwner == pl) 3 else 0
     private fun left(type: Int) = discs.count { it.alive && it.type == type }
 
@@ -47,8 +51,8 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (S
         discs.clear(); pocketed.clear()
         queen.alive = true; queen.x = 500f; queen.y = 500f; queen.vx = 0f; queen.vy = 0f
         discs.add(queen)
-        for (k in 0 until 6) addCoin(if (k % 2 == 0) WHITE else BLACK, 36f, k * 60f)
-        for (k in 0 until 12) addCoin(if (k % 2 == 0) WHITE else BLACK, 72f, k * 30f)
+        for (k in 0 until 6) addCoin(if (k % 2 == 0) WHITE else BLACK, 38f, k * 60f)
+        for (k in 0 until 12) addCoin(if (k % 2 == 0) WHITE else BLACK, 76f, k * 30f)
         discs.add(striker)
         turn = 0; moving = false; over = false; queenPending = -1; queenOwner = -1; msg = turnMsg()
         placeStriker()
@@ -56,7 +60,7 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (S
 
     private fun addCoin(type: Int, rad: Float, deg: Float) {
         val a = Math.toRadians(deg.toDouble())
-        discs.add(Disc(type, 500f + rad * cos(a).toFloat(), 500f + rad * sin(a).toFloat(), 17f, 1f))
+        discs.add(Disc(type, 500f + rad * cos(a).toFloat(), 500f + rad * sin(a).toFloat(), 18f, 1f))
     }
 
     private fun placeStriker() {
@@ -76,6 +80,8 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (S
             rad += 20f
         }
     }
+
+    private fun power(d: Float) = ((min(d, 300f) - CANCEL_R) / (300f - CANCEL_R)).coerceIn(0f, 1f)
 
     private fun fire(vx: Float, vy: Float) {
         striker.vx = vx; striker.vy = vy; moving = true; pocketed.clear()
@@ -118,7 +124,7 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (S
     }
 
     private fun aiPlay() {
-        val s = aiShot(discs, own(), baseY(), striker)
+        val s = aiShot(discs, own(), baseY(), striker, level = level)
         striker.x = s.x
         fire(s.vx, s.vy)
     }
@@ -139,10 +145,12 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (S
                 if (mode == 2) {
                     val dx = striker.x - aimX; val dy = striker.y - aimY
                     val d = hypot(dx, dy)
-                    if (d > 25f) { val v = 300f + 2100f * min(d, 260f) / 260f; fire(dx / d * v, dy / d * v) }
+                    if (d > CANCEL_R) { val v = 300f + 2100f * power(d); fire(dx / d * v, dy / d * v) }
+                    else { shotMsg = "Shot cancelled"; postDelayed({ shotMsg = "" }, 1500) }
                 }
                 mode = 0
             }
+            MotionEvent.ACTION_CANCEL -> mode = 0
         }
         return true
     }
@@ -192,30 +200,58 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (S
         }
         p.textAlign = Paint.Align.CENTER; p.color = 0xFFF4E9D0.toInt(); p.textSize = 44f * sc
         c.drawText(msg, width / 2f, oy - 85f * sc, p)
-        p.textSize = 32f * sc; p.color = 0xFFCDBE9F.toInt()
-        c.drawText("Slide to place - drag back from striker to shoot", width / 2f, oy + B * sc + 130f * sc, p)
+        p.textSize = 28f * sc; p.color = 0xFFCDBE9F.toInt()
+        val hint = when {
+            mode == 2 && hypot(striker.x - aimX, striker.y - aimY) <= CANCEL_R -> "Release here = cancel  \u00b7  drag further back to aim"
+            mode == 2 -> "Power ${(power(hypot(striker.x - aimX, striker.y - aimY)) * 100).toInt()}%  \u00b7  release to shoot, or drag back into the ring to cancel"
+            shotMsg.isNotEmpty() -> shotMsg
+            else -> "Slide to place  \u00b7  drag back from the striker to aim  \u00b7  release in the ring to cancel"
+        }
+        c.drawText(hint, width / 2f, oy + B * sc + 130f * sc, p)
     }
+
+    private fun line(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) = c.drawLine(x1, y1, x2, y2, p)
 
     private fun drawBoard(c: Canvas) {
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(0f, 0f, B, B, 0xFF7A4B2A.toInt(), 0xFF43281A.toInt(), Shader.TileMode.CLAMP)
         c.drawRoundRect(RectF(-45f, -45f, B + 45f, B + 45f), 56f, 56f, p)
-        p.shader = LinearGradient(0f, 0f, B, B, 0xFFF1D9A4.toInt(), 0xFFE0C185.toInt(), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, 0f, B, B, 0xFFF3DEB0.toInt(), 0xFFE3C58B.toInt(), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, B, B, p); p.shader = null
         p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x1F7A4B26
-        for (k in 1..7) c.drawLine(0f, k * 125f, B, k * 125f, p)
+        for (k in 1..7) c.drawLine(0f, k * 125f, B, k * 125f, p)          // wood grain
         p.strokeWidth = 8f; p.color = 0xFF3A2314.toInt(); c.drawRect(0f, 0f, B, B, p)
-        p.strokeWidth = 5f; p.color = 0xFF7A4B26.toInt()
-        for (y in floatArrayOf(150f, 850f)) c.drawLine(190f, y, 810f, y, p)
-        c.drawCircle(500f, 500f, 110f, p); c.drawCircle(500f, 500f, 30f, p)
-        p.strokeWidth = 6f; p.color = 0xFFB4413A.toInt()
-        for (y in floatArrayOf(150f, 850f)) { c.drawCircle(190f, y, 22f, p); c.drawCircle(810f, y, 22f, p) }
+        val ink = 0xFF6B3E1E.toInt()
+        p.strokeWidth = 4f; p.color = ink
+        c.drawRect(70f, 70f, B - 70f, B - 70f, p)                           // inner border line
+        // four baselines: double line, red-filled circle at each end
+        for (t in floatArrayOf(150f, 850f)) {
+            for (o in floatArrayOf(-16f, 16f)) { line(c, 190f, t + o, 810f, t + o); line(c, t + o, 190f, t + o, 810f) }
+            for (e in floatArrayOf(190f, 810f)) for (pt in listOf(e to t, t to e)) {
+                p.style = Paint.Style.FILL; p.color = 0xFFC0463E.toInt(); c.drawCircle(pt.first, pt.second, 22f, p)
+                p.style = Paint.Style.STROKE; p.color = ink; c.drawCircle(pt.first, pt.second, 22f, p)
+            }
+        }
+        // centre: ring for the coins, small spot, outer decorative ring
+        p.strokeWidth = 4f; p.color = ink
+        c.drawCircle(500f, 500f, 110f, p); c.drawCircle(500f, 500f, 30f, p); c.drawCircle(500f, 500f, 125f, p)
+        p.style = Paint.Style.FILL; p.color = 0xFFC0463E.toInt(); c.drawCircle(500f, 500f, 9f, p)
+        // corner diagonals with the curved arrow tip
+        p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = ink
+        for ((sx, sy) in listOf(1 to 1, -1 to 1, 1 to -1, -1 to -1)) {
+            val x0 = if (sx > 0) 0f else B; val y0 = if (sy > 0) 0f else B
+            line(c, x0 + sx * 62f, y0 + sy * 62f, x0 + sx * 122f, y0 + sy * 122f)
+            val ex = x0 + sx * 122f; val ey = y0 + sy * 122f
+            val start = when { sx > 0 && sy > 0 -> 90f; sx < 0 && sy > 0 -> 180f; sx < 0 -> 270f; else -> 0f }
+            c.drawArc(RectF(ex - 18f, ey - 18f, ex + 18f, ey + 18f), start, 180f, false, p)
+        }
+        // pockets: small black holes in the corners
         for (k in POCKETS) {
             p.style = Paint.Style.FILL
-            p.shader = RadialGradient(k[0], k[1], POCKET_R - 2f, intArrayOf(0xFF000000.toInt(), 0xFF14100D.toInt(), 0xFF2A1D14.toInt()), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(k[0], k[1], POCKET_R - 2f, p); p.shader = null
-            p.style = Paint.Style.STROKE; p.strokeWidth = 6f; p.color = 0xFF3A2314.toInt()
-            c.drawCircle(k[0], k[1], POCKET_R - 2f, p)
+            p.shader = RadialGradient(k[0], k[1], POCKET_R, intArrayOf(0xFF000000.toInt(), 0xFF120E0B.toInt(), 0xFF2A1D14.toInt()), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(k[0], k[1], POCKET_R, p); p.shader = null
+            p.style = Paint.Style.STROKE; p.strokeWidth = 5f; p.color = 0xFF3A2314.toInt()
+            c.drawCircle(k[0], k[1], POCKET_R, p)
         }
     }
 
@@ -237,11 +273,19 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val onOver: (S
     private fun drawAim(c: Canvas) {
         val dx = striker.x - aimX; val dy = striker.y - aimY
         val d = hypot(dx, dy)
-        if (d < 1f) return
+        val cancel = d <= CANCEL_R
+        // cancel ring: always shown while aiming, red and filled while the finger is inside it
+        p.style = Paint.Style.FILL; p.color = if (cancel) 0x55C0392B else 0x22C0392B; c.drawCircle(striker.x, striker.y, CANCEL_R, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = if (cancel) 0xFFC0392B.toInt() else 0x99C0392B.toInt()
+        p.pathEffect = DashPathEffect(floatArrayOf(14f, 10f), 0f); c.drawCircle(striker.x, striker.y, CANCEL_R, p); p.pathEffect = null
+        p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.textSize = 30f; p.color = if (cancel) 0xFFC0392B.toInt() else 0xAA6B3E1E.toInt()
+        val ty = if (striker.y > B / 2) striker.y - CANCEL_R - 16f else striker.y + CANCEL_R + 34f
+        c.drawText(if (cancel) "CANCEL" else "\u2715 cancel zone", striker.x, ty, p)
+        if (cancel) return
         p.style = Paint.Style.STROKE; p.strokeWidth = 5f
         p.color = Color.argb(120, 0, 0, 0); c.drawLine(striker.x, striker.y, aimX, aimY, p)
         p.color = 0xFF1FA3A0.toInt(); p.strokeCap = Paint.Cap.ROUND; p.pathEffect = DashPathEffect(floatArrayOf(2f, 20f), 0f)
-        val len = 120f + 400f * min(d, 260f) / 260f
+        val len = 120f + 400f * power(d)
         c.drawLine(striker.x, striker.y, striker.x + dx / d * len, striker.y + dy / d * len, p)
         p.pathEffect = null; p.strokeCap = Paint.Cap.BUTT
     }

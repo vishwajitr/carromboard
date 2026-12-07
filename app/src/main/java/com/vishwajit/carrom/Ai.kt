@@ -19,9 +19,10 @@ private fun blocked(discs: List<Disc>, x1: Float, y1: Float, x2: Float, y2: Floa
 }
 
 /** Pick the best clear cut shot for [own] from the baseline at [baseY]; falls back to a straight shot at a coin. */
-fun aiShot(discs: List<Disc>, own: Int, baseY: Float, striker: Disc, rnd: Random = Random.Default): Shot {
-    var best: Shot? = null
-    var bestScore = -1e9f
+fun aiShot(discs: List<Disc>, own: Int, baseY: Float, striker: Disc, rnd: Random = Random.Default, level: Int = 2): Shot {
+    val err = floatArrayOf(0.12f, 0.05f, 0.012f)[level]        // aim error (rad, +/-)
+    val pwr = floatArrayOf(0.5f, 0.25f, 0.06f)[level]           // power error (fraction)
+    val cands = ArrayList<Pair<Float, Shot>>()
     val targets = discs.filter { it.alive && (it.type == own || it.type == QUEEN) }
     for (sx in 200..800 step 40) {
         if (discs.any { it.alive && it.type != STRIKER && hypot(it.x - sx, it.y - baseY) < it.r + striker.r }) continue
@@ -37,17 +38,19 @@ fun aiShot(discs: List<Disc>, own: Int, baseY: Float, striker: Disc, rnd: Random
             if (blocked(discs, sx.toFloat(), baseY, gx, gy, striker.r, c)) continue
             if (blocked(discs, c.x, c.y, p[0], p[1], c.r, c)) continue
             val score = cut * 100 - (d1 + d2) * 0.05f - if (c.type == QUEEN) 10 else 0
-            if (score > bestScore) {
-                bestScore = score
-                val a = (rnd.nextFloat() - 0.5f) * 0.04f   // aim error (rad)
-                val dx = ux * cos(a) - uy * sin(a); val dy = ux * sin(a) + uy * cos(a)
-                val v = min(2400f, 500f + 1.8f * (d1 + d2))
-                best = Shot(sx.toFloat(), dx * v, dy * v)
-            }
+            val a = (rnd.nextFloat() - 0.5f) * 2 * err
+            val dx = ux * cos(a) - uy * sin(a); val dy = ux * sin(a) + uy * cos(a)
+            val v = min(1900f, 450f + 1.3f * (d1 + d2)) * (1 + (rnd.nextFloat() - 0.5f) * 2 * pwr)
+            cands.add(score to Shot(sx.toFloat(), dx * v, dy * v))
         }
     }
-    best?.let { return it }
+    if (cands.isNotEmpty()) {
+        cands.sortByDescending { it.first }
+        // easy picks from anything legal, medium from the best few, hard takes the best
+        return cands[rnd.nextInt(if (level == 0) cands.size else if (level == 1) min(4, cands.size) else 1)].second
+    }
     val c = targets.minByOrNull { abs(it.x - 500f) + abs(it.y - baseY) } ?: return Shot(500f, 0f, 0f)
-    val d = hypot(c.x - 500f, c.y - baseY)
-    return Shot(500f, (c.x - 500f) / d * 1500f, (c.y - baseY) / d * 1500f)
+    val d = hypot(c.x - 500f, c.y - baseY); val a = (rnd.nextFloat() - 0.5f) * 2 * err
+    val ux = (c.x - 500f) / d; val uy = (c.y - baseY) / d
+    return Shot(500f, (ux * cos(a) - uy * sin(a)) * 1400f, (ux * sin(a) + uy * cos(a)) * 1400f)
 }
