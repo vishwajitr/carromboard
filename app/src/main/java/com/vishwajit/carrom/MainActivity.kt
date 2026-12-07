@@ -66,7 +66,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(0, (44 * dn).toInt(), 1f).apply { setMargins((4 * dn).toInt(), 0, (4 * dn).toInt(), 0) })
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = (20 * dn).toInt() })
         for ((label, ai) in listOf("Vs Computer" to true, "2 Players" to false))
-            col.addView(Button(this).apply { text = label; setTextColor(if (ai) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt()); background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 36f; if (ai) setColor(0xFF1FA3A0.toInt()) else setStroke(4, 0xFFE9CE96.toInt()) }; setOnClickListener { vsAi = ai; play() } })
+            col.addView(Button(this).apply { text = label; setTextColor(if (ai) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt()); background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 36f; if (ai) setColor(0xFF1FA3A0.toInt()) else setStroke(4, 0xFFE9CE96.toInt()) }; setOnClickListener { vsAi = ai; play() } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * dn).toInt() })
         setContentView(col)
     }
 
