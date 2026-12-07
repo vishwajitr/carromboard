@@ -11,6 +11,8 @@ const val BLACK = 2
 const val QUEEN = 3
 const val POCKET_R = 30f
 const val FRICTION = 1.3f      // velocity decay per second (exp)
+/** Optional sound hook: (impact speed, hitWall). */
+var onImpact: ((Float, Boolean) -> Unit)? = null
 val POCKETS = arrayOf(
     floatArrayOf(30f, 30f), floatArrayOf(B - 30f, 30f),
     floatArrayOf(30f, B - 30f), floatArrayOf(B - 30f, B - 30f)
@@ -34,10 +36,10 @@ fun step(discs: List<Disc>, dt: Float, out: MutableList<Disc>) {
         if (POCKETS.any { hypot(d.x - it[0], d.y - it[1]) < POCKET_R }) {
             d.alive = false; d.vx = 0f; d.vy = 0f; out.add(d); continue
         }
-        if (d.x < d.r) { d.x = d.r; d.vx = -d.vx * 0.8f }
-        if (d.x > B - d.r) { d.x = B - d.r; d.vx = -d.vx * 0.8f }
-        if (d.y < d.r) { d.y = d.r; d.vy = -d.vy * 0.8f }
-        if (d.y > B - d.r) { d.y = B - d.r; d.vy = -d.vy * 0.8f }
+        if (d.x < d.r) { d.x = d.r; d.vx = -d.vx * 0.8f; onImpact?.invoke(kotlin.math.abs(d.vx), true) }
+        if (d.x > B - d.r) { d.x = B - d.r; d.vx = -d.vx * 0.8f; onImpact?.invoke(kotlin.math.abs(d.vx), true) }
+        if (d.y < d.r) { d.y = d.r; d.vy = -d.vy * 0.8f; onImpact?.invoke(kotlin.math.abs(d.vy), true) }
+        if (d.y > B - d.r) { d.y = B - d.r; d.vy = -d.vy * 0.8f; onImpact?.invoke(kotlin.math.abs(d.vy), true) }
     }
     for (i in discs.indices) for (j in i + 1 until discs.size) {
         val a = discs[i]; val b = discs[j]
@@ -52,6 +54,7 @@ fun step(discs: List<Disc>, dt: Float, out: MutableList<Disc>) {
         b.x += nx * push * a.m; b.y += ny * push * a.m
         val vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
         if (vn >= 0) continue
+        onImpact?.invoke(-vn, false)
         val j2 = -(1 + 0.95f) * vn / (1 / a.m + 1 / b.m)
         a.vx -= j2 / a.m * nx; a.vy -= j2 / a.m * ny
         b.vx += j2 / b.m * nx; b.vy += j2 / b.m * ny

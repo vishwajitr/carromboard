@@ -17,10 +17,22 @@ import kotlin.math.min
 import kotlin.math.sin
 
 val LEVELS = arrayOf("Easy", "Medium", "Hard")
+const val CLASSIC = 0; const val PRACTICE = 1; const val TRIAL = 2; const val CHALLENGE = 3
+const val CHALLENGE_LEVELS = 80
+const val TRIAL_SECONDS = 240f
+/** Striker looks: fill, rim. Picked in Settings. */
+val SKINS = arrayOf(
+    0xFF1FA3A0 to 0xFF0E6F6D, 0xFFE0A21B to 0xFF8A5E06, 0xFF8E5BD9 to 0xFF4B2A8A, 0xFFE0568A to 0xFF8A2350, 0xFF4A8FE0 to 0xFF1F4F8A,
+    0xFFE8E8E8 to 0xFF6E6E6E, 0xFF55B04A to 0xFF2A6B22, 0xFFE07A33 to 0xFF8A4310, 0xFF2B2B2B to 0xFF000000, 0xFFD94040 to 0xFF7A1717)
+var skin = 0
 
-class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int, private val onOver: (String) -> Unit) : View(ctx) {
+/** [onOver] gets (message, won, score). Single-player kinds: PRACTICE, TRIAL (4 min, combo multiplier), CHALLENGE (black only). */
+class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean, private val level: Int, private val chLevel: Int, private val onOver: (String, Boolean, Int) -> Unit) : View(ctx) {
+    private val single = kind != CLASSIC
+    private var tScore = 0; private var combo = 0; private var timeLeft = TRIAL_SECONDS; private var shotsLeft = 0
+    private var lastPocketCount = 0
     private val H = 1f / 240f
-    private val striker = Disc(STRIKER, 500f, 850f, 24f, 2.5f)
+    private val striker = Disc(STRIKER, 500f, 870f, 24f, 2.5f)
     private val queen = Disc(QUEEN, 500f, 500f, 18f, 1f)
     private val discs = ArrayList<Disc>()
     private val pocketed = ArrayList<Disc>()
@@ -31,17 +43,19 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
     private var queenOwner = -1
     private var mode = 0            // touch: 0 none, 1 placing, 2 aiming
     private var aimX = 0f; private var aimY = 0f
-    private var lastNs = 0L; private var acc = 0f; private var aiAt = 0L
+    private var tNs = System.nanoTime(); private var lastNs = 0L; private var acc = 0f; private var aiAt = 0L
     private var msg = ""
     private var sc = 1f; private var ox = 0f; private var oy = 0f
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val CANCEL_R = 80f      // release the aim inside this ring to cancel the shot
     private var shotMsg = ""
 
-    init { reset() }
+    init { reset(); onImpact = { v, wall -> if (v > 60f) Sfx.play(if (wall) 1 else 0, v / 900f) } }
 
-    private fun baseY() = if (turn == 0) 850f else 150f
-    private fun turnMsg() = if (vsAi) (if (turn == 0) "Your turn" else "Computer is thinking...") else name(turn) + " to play"
+    override fun onDetachedFromWindow() { onImpact = null; super.onDetachedFromWindow() }
+
+    private fun baseY() = if (turn == 0) 870f else 130f
+    private fun turnMsg() = if (single) "" else if (vsAi) (if (turn == 0) "Your turn" else "Computer is thinking...") else name(turn) + " to play"
     private fun own() = turn + 1
     private fun name(pl: Int) = if (vsAi) (if (pl == 0) "You" else "Computer \u00b7 " + LEVELS[level]) else if (pl == 0) "White" else "Black"
     private fun score(pl: Int) = discs.count { !it.alive && it.type == pl + 1 } + if (queenOwner == pl) 3 else 0
@@ -51,11 +65,36 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
         discs.clear(); pocketed.clear()
         queen.alive = true; queen.x = 500f; queen.y = 500f; queen.vx = 0f; queen.vy = 0f
         discs.add(queen)
+        if (kind == CHALLENGE) {
+            queen.alive = false; discs.remove(queen); layoutChallenge()
+        } else rack()
+        discs.add(striker)
+        tScore = 0; combo = 0; timeLeft = TRIAL_SECONDS
+        turn = 0; moving = false; over = false; queenPending = -1; queenOwner = -1
+        msg = if (kind == CHALLENGE) msg else when (kind) { PRACTICE -> "Practice: no rules, no fouls"; TRIAL -> "Pocket fast - combos add score and time"; else -> turnMsg() }
+        placeStriker()
+    }
+
+    private fun rack() {
         for (k in 0 until 6) addCoin(if (k % 2 == 0) WHITE else BLACK, 38f, k * 60f)
         for (k in 0 until 12) addCoin(if (k % 2 == 0) WHITE else BLACK, 76f, k * 30f)
-        discs.add(striker)
-        turn = 0; moving = false; over = false; queenPending = -1; queenOwner = -1; msg = turnMsg()
-        placeStriker()
+    }
+
+    /** Level n: more black coins, some white decoys (touch one and you fail), a shot limit. Same layout every time. */
+    private fun layoutChallenge() {
+        val rnd = kotlin.random.Random(chLevel * 7919)
+        val nb = minOf(2 + chLevel / 6, 9); val nw = minOf(chLevel / 5, 9)
+        shotsLeft = nb * 2 + 3
+        val placed = ArrayList<Disc>()
+        for (i in 0 until nb + nw) {
+            val type = if (i < nb) BLACK else WHITE
+            for (tries in 0 until 200) {
+                val x = 200f + rnd.nextFloat() * 600f; val y = 200f + rnd.nextFloat() * 520f
+                if (placed.none { hypot(it.x - x, it.y - y) < 44f }) { placed.add(Disc(type, x, y, 18f, 1f)); break }
+            }
+        }
+        discs.addAll(placed)
+        msg = "Level $chLevel: pocket only the black coins"
     }
 
     private fun addCoin(type: Int, rad: Float, deg: Float) {
@@ -87,7 +126,36 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
         striker.vx = vx; striker.vy = vy; moving = true; pocketed.clear()
     }
 
+    private fun endSingle() {
+        moving = false
+        val got = pocketed.filter { it.type != STRIKER }
+        var keepMsg = ""
+        if (kind == TRIAL) {
+            if (got.isNotEmpty()) { combo++; val m = minOf(combo, 5); tScore += got.sumOf { if (it.type == QUEEN) 30 else 10 } * m; timeLeft += 5f; keepMsg = "x$m combo  +5s" }
+            else combo = 0
+            if (discs.none { it.alive && it.type != STRIKER }) { discs.removeAll { it.type != STRIKER }; rack(); queen.alive = true; keepMsg = "Re-rack!" }
+        }
+        if (kind == CHALLENGE) {
+            shotsLeft--
+            val whiteIn = got.any { it.type == WHITE }
+            if (whiteIn || left(BLACK) == 0 || shotsLeft <= 0) {
+                over = true
+                val won = !whiteIn && left(BLACK) == 0
+                msg = if (won) "Level $chLevel cleared!" else if (whiteIn) "Failed: you pocketed a white coin" else "Out of shots"
+                val m = msg; post { onOver(m, won, chLevel) }
+                return
+            }
+        }
+        if (kind == PRACTICE && discs.none { it.alive && it.type != STRIKER }) {
+            over = true; msg = "Board cleared!"; post { onOver(msg, true, pocketed.size) }; return
+        }
+        if (pocketed.any { it.type == STRIKER }) keepMsg = "Foul! Striker pocketed"
+        msg = keepMsg
+        placeStriker(); lastPocketCount = 0
+    }
+
     private fun endShot() {
+        if (single) { endSingle(); return }
         moving = false
         val own = own()
         val ownCount = pocketed.count { it.type == own }
@@ -114,7 +182,7 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
             val s0 = score(0); val s1 = score(1)
             val winner = if (s0 != s1) (if (s0 > s1) 0 else 1) else (if (left(WHITE) == 0) 0 else 1)
             msg = name(winner) + " wins  $s0 - $s1"
-            post { onOver(msg) }
+            post { onOver(msg, true, 0) }
             return
         }
         if (!keep) turn = 1 - turn
@@ -159,12 +227,19 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
         val now = System.nanoTime()
         if (lastNs == 0L) lastNs = now
         acc += min((now - lastNs) / 1e9f, 0.05f); lastNs = now
+        val before = pocketed.size
         while (acc >= H) {
             if (moving) step(discs, H, pocketed)
             acc -= H
         }
+        if (pocketed.size > before) Sfx.play(2)
+        if (kind == TRIAL && !over) {
+            timeLeft -= min((now - tNs) / 1e9f, 0.1f)
+            if (timeLeft <= 0f) { timeLeft = 0f; over = true; moving = false; msg = "Time's up!"; val sc2 = tScore; post { onOver("Time's up! Score $sc2", true, sc2) } }
+        }
+        tNs = now
         if (moving && discs.none { it.moving }) endShot()
-        if (!moving && !over && vsAi && turn == 1 && now >= aiAt) aiPlay()
+        if (!moving && !over && !single && vsAi && turn == 1 && now >= aiAt) aiPlay()
 
         sc = min(width, height) / (B + 140f); ox = (width - B * sc) / 2; oy = (height - B * sc) / 2
         c.drawColor(0xFF1F1A16.toInt())
@@ -184,19 +259,33 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
         return Color.rgb(ch(Color.red(c)), ch(Color.green(c)), ch(Color.blue(c)))
     }
 
+    private fun cardTitle(pl: Int) = when (kind) {
+        PRACTICE -> if (pl == 0) "Pocketed" else "Left"
+        TRIAL -> if (pl == 0) "Score" else if (combo > 1) "Time \u00b7 x${minOf(combo, 5)}" else "Time"
+        CHALLENGE -> if (pl == 0) "Black left" else "Shots left"
+        else -> name(pl)
+    }
+    private fun cardValue(pl: Int) = when (kind) {
+        PRACTICE -> "${if (pl == 0) discs.count { !it.alive && it.type != STRIKER } else discs.count { it.alive && it.type != STRIKER }}"
+        TRIAL -> if (pl == 0) "$tScore" else "%d:%02d".format(timeLeft.toInt() / 60, timeLeft.toInt() % 60)
+        CHALLENGE -> if (pl == 0) "${left(BLACK)}" else "$shotsLeft"
+        else -> "${score(pl)}"
+    }
+
     private fun drawHud(c: Canvas) {
         val m = width * 0.045f; val gap = width * 0.03f
         val cw = (width - 2 * m - gap) / 2; val ch = 200f * sc; val top = oy - 360f * sc
         for (pl in 0..1) {
-            val active = turn == pl && !over
+            val active = if (single) pl == 0 else turn == pl && !over
             val l = m + pl * (cw + gap)
             p.style = Paint.Style.FILL; p.color = if (active) 0xFF1FA3A0.toInt() else 0xFF2E2721.toInt()
             c.drawRoundRect(RectF(l, top, l + cw, top + ch), 40f * sc, 40f * sc, p)
             p.textAlign = Paint.Align.LEFT
             p.color = if (active) 0xFF0B1F1E.toInt() else 0xFFCDBE9F.toInt(); p.textSize = 36f * sc
-            c.drawText(name(pl), l + 44f * sc, top + 56f * sc, p)
+            c.drawText(cardTitle(pl), l + 44f * sc, top + 56f * sc, p)
             p.color = if (active) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt(); p.textSize = 110f * sc; p.isFakeBoldText = true
-            c.drawText("${score(pl)}", l + 44f * sc, top + 164f * sc, p); p.isFakeBoldText = false
+            c.drawText(cardValue(pl), l + 44f * sc, top + 164f * sc, p); p.isFakeBoldText = false
+            if (single) continue
             val got = discs.count { !it.alive && it.type == pl + 1 }
             for (k in 0 until 9) {          // 9 coins each: filled = pocketed
                 val cx = l + cw - 44f * sc - (2 - k % 3) * 34f * sc - 12f * sc; val cy = top + (96f + (k / 3) * 34f) * sc
@@ -217,43 +306,68 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
         c.drawText(hint, width / 2f, oy + B * sc + 130f * sc, p)
     }
 
+    private val INK = 0xFF1B1410.toInt()
+    private val RED = 0xFFC0332C.toInt()
     private fun line(c: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) = c.drawLine(x1, y1, x2, y2, p)
+
+    private fun arrowHead(c: Canvas, x: Float, y: Float, dx: Float, dy: Float) {   // (dx,dy) unit direction the arrow points
+        val l = 20f; val a = 0.45f
+        for (sgn in floatArrayOf(-1f, 1f)) {
+            val ca = cos(a * sgn); val sa = sin(a * sgn)
+            line(c, x, y, x - l * (dx * ca - dy * sa), y - l * (dx * sa + dy * ca))
+        }
+    }
+
+    /** One baseline (drawn for the top side, rotated for the others): thick outer line, thin inner line, red-ringed end circles. */
+    private fun drawBaseline(c: Canvas) {
+        p.style = Paint.Style.STROKE; p.color = INK; p.strokeWidth = 8f
+        line(c, 185f, 102f, 815f, 102f)
+        c.drawArc(RectF(157f, 102f, 213f, 158f), 90f, 180f, false, p)
+        c.drawArc(RectF(787f, 102f, 843f, 158f), 270f, 180f, false, p)
+        for (ex in floatArrayOf(185f, 815f)) {
+            p.style = Paint.Style.FILL; p.color = INK; c.drawCircle(ex, 130f, 26f, p)
+            p.color = RED; c.drawCircle(ex, 130f, 18f, p)
+        }
+    }
+
+    /** Corner arrow (top-left, rotated for the others): long double-headed diagonal, curved arrow, small junction circle. */
+    private fun drawCorner(c: Canvas) {
+        p.style = Paint.Style.STROKE; p.color = INK; p.strokeWidth = 3f; p.strokeCap = Paint.Cap.ROUND
+        line(c, 66f, 66f, 335f, 335f)
+        val d = 0.7071f
+        arrowHead(c, 335f, 335f, d, d); arrowHead(c, 66f, 66f, -d, -d)
+        val cx = 285f; val cy = 285f; val r = 46f
+        c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), 40f, 270f, false, p)
+        val ex = cx + r * cos(Math.toRadians(310.0)).toFloat(); val ey = cy + r * sin(Math.toRadians(310.0)).toFloat()
+        arrowHead(c, ex, ey, 0.766f, 0.643f)
+        p.style = Paint.Style.FILL; p.color = 0xFFF2E2C2.toInt(); c.drawCircle(158f, 158f, 11f, p)
+        p.style = Paint.Style.STROKE; p.color = INK; c.drawCircle(158f, 158f, 11f, p)
+        p.strokeCap = Paint.Cap.BUTT
+    }
+
+    private fun spike(c: Canvas, ang: Float, len: Float, w: Float, color: Int) {
+        c.save(); c.rotate(ang, 500f, 500f)
+        val path = android.graphics.Path().apply { moveTo(500f + len, 500f); lineTo(500f + 22f, 500f - w); lineTo(500f + 22f, 500f + w); close() }
+        p.style = Paint.Style.FILL; p.color = color; c.drawPath(path, p); c.restore()
+    }
 
     private fun drawBoard(c: Canvas) {
         p.style = Paint.Style.FILL
         p.shader = LinearGradient(0f, 0f, B, B, 0xFF7A4B2A.toInt(), 0xFF43281A.toInt(), Shader.TileMode.CLAMP)
         c.drawRoundRect(RectF(-45f, -45f, B + 45f, B + 45f), 56f, 56f, p)
-        p.shader = LinearGradient(0f, 0f, B, B, 0xFFF3DEB0.toInt(), 0xFFE3C58B.toInt(), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, 0f, B, B, 0xFFF1E0BC.toInt(), 0xFFE6CFA3.toInt(), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, B, B, p); p.shader = null
-        p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x1F7A4B26
-        for (k in 1..7) c.drawLine(0f, k * 125f, B, k * 125f, p)          // wood grain
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x1A8A6035
+        for (k in 1..15) c.drawLine(0f, k * 62.5f, B, k * 62.5f, p)          // plywood grain
         p.strokeWidth = 8f; p.color = 0xFF3A2314.toInt(); c.drawRect(0f, 0f, B, B, p)
-        val ink = 0xFF6B3E1E.toInt()
-        p.strokeWidth = 4f; p.color = ink
-        c.drawRect(70f, 70f, B - 70f, B - 70f, p)                           // inner border line
-        // four baselines: double line, red-filled circle at each end
-        for (t in floatArrayOf(150f, 850f)) {
-            for (o in floatArrayOf(-16f, 16f)) { line(c, 190f, t + o, 810f, t + o); line(c, t + o, 190f, t + o, 810f) }
-            for (e in floatArrayOf(190f, 810f)) for (pt in listOf(e to t, t to e)) {
-                p.style = Paint.Style.FILL; p.color = 0xFFC0463E.toInt(); c.drawCircle(pt.first, pt.second, 17f, p)
-                p.style = Paint.Style.STROKE; p.color = ink; c.drawCircle(pt.first, pt.second, 17f, p)
-            }
-        }
-        // centre: ring for the coins, small spot, outer decorative ring
-        p.strokeWidth = 4f; p.color = ink
-        c.drawCircle(500f, 500f, 110f, p); c.drawCircle(500f, 500f, 30f, p); c.drawCircle(500f, 500f, 125f, p)
-        p.style = Paint.Style.FILL; p.color = 0xFFC0463E.toInt(); c.drawCircle(500f, 500f, 9f, p)
-        // corner arrows: diagonal line from each pocket toward the centre, with an arrowhead
-        p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = ink; p.strokeCap = Paint.Cap.ROUND
-        for ((sx, sy) in listOf(1 to 1, -1 to 1, 1 to -1, -1 to -1)) {
-            val x0 = if (sx > 0) 0f else B; val y0 = if (sy > 0) 0f else B
-            val ex = x0 + sx * 130f; val ey = y0 + sy * 130f
-            line(c, x0 + sx * 66f, y0 + sy * 66f, ex, ey)
-            line(c, ex, ey, ex - sx * 22f, ey)                 // arrowhead: two short strokes
-            line(c, ex, ey, ex, ey - sy * 22f)
-        }
-        p.strokeCap = Paint.Cap.BUTT
-        // pockets: small black holes in the corners
+        p.strokeWidth = 3f; p.color = INK; c.drawRect(158f, 158f, B - 158f, B - 158f, p)   // thin inner square
+        for (k in 0 until 4) { c.save(); c.rotate(90f * k, 500f, 500f); drawBaseline(c); drawCorner(c); c.restore() }
+        // centre: red ring between thin black circles, eight-point star, red hub
+        p.style = Paint.Style.STROKE; p.strokeWidth = 10f; p.color = RED; c.drawCircle(500f, 500f, 146f, p)
+        p.strokeWidth = 3f; p.color = INK; c.drawCircle(500f, 500f, 152f, p); c.drawCircle(500f, 500f, 140f, p); c.drawCircle(500f, 500f, 120f, p)
+        for (k in 0 until 4) { spike(c, 45f + 90f * k, 100f, 15f, RED); spike(c, 90f * k, 125f, 17f, INK) }
+        p.style = Paint.Style.FILL; p.color = INK; c.drawCircle(500f, 500f, 34f, p); p.color = RED; c.drawCircle(500f, 500f, 26f, p)
+        // pockets
         for (k in POCKETS) {
             p.style = Paint.Style.FILL
             p.shader = RadialGradient(k[0], k[1], POCKET_R, intArrayOf(0xFF000000.toInt(), 0xFF120E0B.toInt(), 0xFF2A1D14.toInt()), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
@@ -263,8 +377,8 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
         }
     }
 
-    private fun fillOf(t: Int) = when (t) { WHITE -> 0xFFFFF6DE; BLACK -> 0xFF2A2623; QUEEN -> 0xFFC23B3B; else -> 0xFF1FA3A0 }.toInt()
-    private fun edgeOf(t: Int) = when (t) { WHITE -> 0xFF7A5C34; BLACK -> 0xFF0D0B0A; QUEEN -> 0xFF7E1F1F; else -> 0xFF0E6F6D }.toInt()
+    private fun fillOf(t: Int) = when (t) { WHITE -> 0xFFFFF6DE; BLACK -> 0xFF2A2623; QUEEN -> 0xFFC23B3B; else -> SKINS[skin].first }.toInt()
+    private fun edgeOf(t: Int) = when (t) { WHITE -> 0xFF7A5C34; BLACK -> 0xFF0D0B0A; QUEEN -> 0xFF7E1F1F; else -> SKINS[skin].second }.toInt()
 
     private fun drawDisc(c: Canvas, d: Disc) {
         p.style = Paint.Style.FILL

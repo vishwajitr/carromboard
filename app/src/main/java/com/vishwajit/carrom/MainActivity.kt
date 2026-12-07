@@ -22,12 +22,15 @@ import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 
 class MainActivity : Activity() {
     private var vsAi = true
+    private var kind = CLASSIC
+    private var chLevel = 1
+    private val prefs get() = getSharedPreferences("carrom", 0)
     private var level = 1
     private var inGame = false
     private var interstitial: InterstitialAd? = null
     private var banner: AdView? = null
 
-    override fun onCreate(b: Bundle?) { super.onCreate(b); level = getSharedPreferences("carrom", 0).getInt("level", 1); MobileAds.initialize(this); loadInterstitial(); menu() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); level = prefs.getInt("level", 1); chLevel = prefs.getInt("challenge", 1); skin = prefs.getInt("skin", 0); Sfx.on = prefs.getBoolean("sound", true); Sfx.init(this); MobileAds.initialize(this); loadInterstitial(); menu() }
 
     override fun onDestroy() { banner?.destroy(); super.onDestroy() }
 
@@ -67,8 +70,11 @@ class MainActivity : Activity() {
         val gap = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * dn).toInt() }
         val col = column()
         col.addView(title("CARROM", 44f).apply { setPadding(0, 0, 0, (40 * dn).toInt()) })
-        col.addView(button("Vs Computer", true) { vsAi = true; play() }, gap)
-        col.addView(button("2 Players", false) { vsAi = false; play() }, gap)
+        col.addView(button("Vs Computer", true) { vsAi = true; kind = CLASSIC; play() }, gap)
+        col.addView(button("2 Players", false) { vsAi = false; kind = CLASSIC; play() }, gap)
+        col.addView(button("Time Trial \u00b7 best ${prefs.getInt("best", 0)}", false) { kind = TRIAL; play() }, gap)
+        col.addView(button("Challenge \u00b7 level $chLevel/$CHALLENGE_LEVELS", false) { kind = CHALLENGE; play() }, gap)
+        col.addView(button("Practice", false) { kind = PRACTICE; play() }, gap)
         col.addView(button("Settings", false) { settings() }, gap)
         setContentView(col)
     }
@@ -92,15 +98,33 @@ class MainActivity : Activity() {
             text = listOf("Easy: the computer misses often.", "Medium: a fair game.", "Hard: the computer aims carefully.")[level]
             textSize = 13f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, (12 * dn).toInt(), 0, 0)
         })
-        col.addView(button("\u2039 Back", false) { menu() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (40 * dn).toInt() })
+        col.addView(TextView(this).apply { text = "Striker"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, (24 * dn).toInt(), 0, (10 * dn).toInt()) })
+        for (row in 0..1) col.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            for (i in row * 5 until row * 5 + 5) addView(View(this@MainActivity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(SKINS[i].first.toInt())
+                    setStroke((if (i == skin) 4 else 2) * dn.toInt(), if (i == skin) 0xFFF4E9D0.toInt() else SKINS[i].second.toInt())
+                }
+                setOnClickListener { skin = i; prefs.edit().putInt("skin", i).apply(); settings() }
+            }, LinearLayout.LayoutParams((44 * dn).toInt(), (44 * dn).toInt()).apply { setMargins((6 * dn).toInt(), (4 * dn).toInt(), (6 * dn).toInt(), (4 * dn).toInt()) })
+        })
+        col.addView(button("Sound: " + if (Sfx.on) "On" else "Off", false) { Sfx.on = !Sfx.on; prefs.edit().putBoolean("sound", Sfx.on).apply(); settings() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (20 * dn).toInt() })
+        col.addView(button("\u2039 Back", false) { menu() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (20 * dn).toInt() })
         setContentView(col)
     }
 
     private fun play(): Unit {
         inGame = true
-        val game = CarromView(this, vsAi, level) { result ->
-            AlertDialog.Builder(this).setTitle("Game over").setMessage(result).setCancelable(false)
-                .setPositiveButton("Play again") { _, _ -> afterAd { play() } }
+        val game = CarromView(this, kind, vsAi, level, chLevel) { result, won, score ->
+            var text = result
+            if (kind == TRIAL && score > prefs.getInt("best", 0)) { prefs.edit().putInt("best", score).apply(); text += "\nNew best!" }
+            else if (kind == TRIAL) text += "\nBest: ${prefs.getInt("best", 0)}"
+            val next = kind == CHALLENGE && won
+            if (next && chLevel < CHALLENGE_LEVELS) { chLevel++; prefs.edit().putInt("challenge", chLevel).apply() }
+            AlertDialog.Builder(this).setTitle(if (kind == CHALLENGE) (if (won) "Level cleared" else "Level failed") else "Game over").setMessage(text).setCancelable(false)
+                .setPositiveButton(if (next) "Next level" else if (kind == CHALLENGE) "Retry" else "Play again") { _, _ -> afterAd { play() } }
                 .setNegativeButton("Menu") { _, _ -> afterAd { menu() } }.show()
         }
         banner?.destroy()
