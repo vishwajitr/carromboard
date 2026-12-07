@@ -8,6 +8,7 @@ import android.opengl.GLUtils
 import android.opengl.Matrix
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.cos
@@ -63,8 +64,33 @@ class Cam(val w: Int, val h: Int) {
 class Table3DView(ctx: Context, game: CarromView) : GLSurfaceView(ctx) {
     init {
         setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
-        setRenderer(Table3D(game, game.boardBitmap()))
+        setEGLConfigChooser { egl, display ->   // 4x anti-aliasing when the GPU offers it
+            fun pick(samples: Int): EGLConfig? {
+                val a = intArrayOf(EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_RENDERABLE_TYPE, 4,
+                    EGL10.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL10.EGL_SAMPLES, samples, EGL10.EGL_NONE)
+                val n = IntArray(1); val out = arrayOfNulls<EGLConfig>(1)
+                return if (egl.eglChooseConfig(display, a, out, 1, n) && n[0] > 0) out[0] else null
+            }
+            pick(4) ?: pick(0)!!
+        }
+        setRenderer(Table3D(game, game.boardBitmap(), wood()))
+    }
+
+    /** Procedural wood grain: wavy streaks along the texture's u axis. */
+    private fun wood(): Bitmap {
+        val n = 512; val bm = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bm)
+        c.drawColor(0xFF6B3F22.toInt())
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+        val rnd = kotlin.random.Random(7)
+        repeat(140) {
+            val y0 = rnd.nextFloat() * n; val amp = 2f + rnd.nextFloat() * 6f; val f = 1 + rnd.nextInt(3)
+            p.strokeWidth = 1f + rnd.nextFloat() * 3f
+            p.color = if (rnd.nextBoolean()) 0x30200C04 else 0x26C98A55
+            val path = android.graphics.Path(); path.moveTo(0f, y0)
+            for (x in 0..n step 8) path.lineTo(x.toFloat(), y0 + amp * sin(x * f * 2 * Math.PI.toFloat() / n + y0))   // periodic in x so it tiles
+            for (dy in intArrayOf(-n, 0, n)) { c.save(); c.translate(0f, dy.toFloat()); c.drawPath(path, p); c.restore() }
+        }
+        return bm
     }
 }
 
@@ -73,9 +99,9 @@ private class Mesh(v: FloatArray) {     // interleaved: pos3 normal3 uv2
     val count = v.size / 8
 }
 
-private class MeshBuilder {
+private open class MeshBuilder {
     val v = ArrayList<Float>()
-    fun vert(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, u: Float = 0f, t: Float = 0f) { v.add(x); v.add(y); v.add(z); v.add(nx); v.add(ny); v.add(nz); v.add(u); v.add(t) }
+    open fun vert(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, u: Float = 0f, t: Float = 0f) { v.add(x); v.add(y); v.add(z); v.add(nx); v.add(ny); v.add(nz); v.add(u); v.add(t) }
     fun quad(a: FloatArray, b: FloatArray, c: FloatArray, d: FloatArray, n: FloatArray) {
         for (p in listOf(a, b, c, a, c, d)) vert(p[0], p[1], p[2], n[0], n[1], n[2], p.getOrElse(3) { 0f }, p.getOrElse(4) { 0f })
     }
@@ -94,8 +120,12 @@ private fun cylinder(r: Float, h: Float, seg: Int = 36): Mesh {
     return m.build()
 }
 
-private fun box(x0: Float, z0: Float, x1: Float, z1: Float, h: Float): Mesh {
-    val m = MeshBuilder()
+private fun box(x0: Float, z0: Float, x1: Float, z1: Float, h: Float, y0: Float = 0f): Mesh {
+    val alongX = x1 - x0 >= z1 - z0
+    val m = object : MeshBuilder() {
+        override fun vert(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float, u: Float, t: Float) =
+            super.vert(x, y + y0, z, nx, ny, nz, (if (alongX) x else z) / 500f, ((if (alongX) z else x) + y) / 500f)
+    }
     m.quad(floatArrayOf(x0, h, z0), floatArrayOf(x0, h, z1), floatArrayOf(x1, h, z1), floatArrayOf(x1, h, z0), floatArrayOf(0f, 1f, 0f))
     m.quad(floatArrayOf(x0, 0f, z1), floatArrayOf(x1, 0f, z1), floatArrayOf(x1, h, z1), floatArrayOf(x0, h, z1), floatArrayOf(0f, 0f, 1f))
     m.quad(floatArrayOf(x1, 0f, z0), floatArrayOf(x0, 0f, z0), floatArrayOf(x0, h, z0), floatArrayOf(x1, h, z0), floatArrayOf(0f, 0f, -1f))
@@ -104,8 +134,8 @@ private fun box(x0: Float, z0: Float, x1: Float, z1: Float, h: Float): Mesh {
     return m.build()
 }
 
-private class Table3D(private val game: CarromView, private val art: Bitmap) : GLSurfaceView.Renderer {
-    private var prog = 0; private var tex = 0
+private class Table3D(private val game: CarromView, private val art: Bitmap, private val woodArt: Bitmap) : GLSurfaceView.Renderer {
+    private var prog = 0; private var tex = 0; private var woodTex = 0; private lateinit var apron: Mesh
     private lateinit var coin: Mesh; private lateinit var coinTop: Mesh; private lateinit var strk: Mesh; private lateinit var strkTop: Mesh
     private lateinit var flatC: Mesh; private lateinit var flatS: Mesh; private lateinit var board: Mesh; private lateinit var frame: List<Mesh>
     private var cam: Cam? = null
@@ -115,18 +145,26 @@ private class Table3D(private val game: CarromView, private val art: Bitmap) : G
     private val VS = "attribute vec3 aPos;attribute vec3 aN;attribute vec2 aUv;uniform mat4 uVp;uniform mat4 uM;varying vec3 vN;varying vec2 vUv;varying vec3 vP;" +
         "void main(){vec4 w=uM*vec4(aPos,1.0);vP=w.xyz;vN=mat3(uM)*aN;vUv=aUv;gl_Position=uVp*w;}"
     private val FS = "precision mediump float;varying vec3 vN;varying vec2 vUv;varying vec3 vP;uniform sampler2D uTex;uniform vec4 uCol;uniform float uUseTex;uniform vec3 uL;uniform vec3 uEye;uniform float uSpec;" +
-        "void main(){vec4 base=mix(uCol,texture2D(uTex,vUv),uUseTex);vec3 n=normalize(vN);float d=max(dot(n,-normalize(uL)),0.0);" +
+        "void main(){vec4 base=mix(uCol,texture2D(uTex,vUv)*uCol,uUseTex);float lamp=1.08-0.4*smoothstep(250.0,1000.0,distance(vP.xz,vec2(500.0,500.0)));vec3 n=normalize(vN);float d=max(dot(n,-normalize(uL)),0.0);" +
         "vec3 r=reflect(normalize(uL),n);float s=pow(max(dot(r,normalize(uEye-vP)),0.0),32.0)*uSpec;" +
-        "gl_FragColor=vec4(base.rgb*(0.52+0.58*d)+vec3(s),base.a);}"
+        "gl_FragColor=vec4(base.rgb*(0.5+0.6*d)*lamp+vec3(s),base.a);}"
 
     private fun shader(type: Int, src: String) = glCreateShader(type).also { glShaderSource(it, src); glCompileShader(it) }
 
     override fun onSurfaceCreated(gl: GL10?, c: EGLConfig?) {
         prog = glCreateProgram().also { glAttachShader(it, shader(GL_VERTEX_SHADER, VS)); glAttachShader(it, shader(GL_FRAGMENT_SHADER, FS)); glLinkProgram(it) }
-        val t = IntArray(1); glGenTextures(1, t, 0); tex = t[0]
-        glBindTexture(GL_TEXTURE_2D, tex)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
-        GLUtils.texImage2D(GL_TEXTURE_2D, 0, art, 0); glGenerateMipmap(GL_TEXTURE_2D)
+        val aniso = glGetString(GL_EXTENSIONS)?.contains("texture_filter_anisotropic") == true
+        fun upload(bm: Bitmap, repeat: Boolean): Int {
+            val t = IntArray(1); glGenTextures(1, t, 0); glBindTexture(GL_TEXTURE_2D, t[0])
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+            val wrap = if (repeat) GL_REPEAT else GL_CLAMP_TO_EDGE
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap)
+            if (aniso) glTexParameterf(GL_TEXTURE_2D, 0x84FE, 8f)       // sharper board at a grazing angle
+            GLUtils.texImage2D(GL_TEXTURE_2D, 0, bm, 0); glGenerateMipmap(GL_TEXTURE_2D)
+            return t[0]
+        }
+        tex = upload(art, false); woodTex = upload(woodArt, true)
+        apron = box(-55f, -55f, B + 55f, B + 55f, 100f, -110f)   // top 10 below the board: no z-fighting
         coin = cylinder(18f, 9f); coinTop = cylinder(11.5f, 9.8f); strk = cylinder(24f, 11f); strkTop = cylinder(13.5f, 11.9f)
         flatC = cylinder(18f, 0.4f); flatS = cylinder(24f, 0.4f)
         val m = MeshBuilder()
@@ -138,8 +176,9 @@ private class Table3D(private val game: CarromView, private val art: Bitmap) : G
 
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { glViewport(0, 0, w, h); cam = Cam(w, h) }
 
-    private fun draw(m: Mesh, x: Float, y: Float, z: Float, col: Int, a: Float = 1f, spec: Float = 0f, useTex: Boolean = false) {
-        val c = cam ?: return
+    private fun draw(m: Mesh, x: Float, y: Float, z: Float, col: Int, a: Float = 1f, spec: Float = 0f, texId: Int = 0) {
+        val useTex = texId != 0
+        if (useTex) glBindTexture(GL_TEXTURE_2D, texId)
         Matrix.setIdentityM(model, 0); Matrix.translateM(model, 0, x, y, z)
         glUniformMatrix4fv(glGetUniformLocation(prog, "uM"), 1, false, model, 0)
         glUniform4f(glGetUniformLocation(prog, "uCol"), (col shr 16 and 255) / 255f, (col shr 8 and 255) / 255f, (col and 255) / 255f, a)
@@ -160,8 +199,9 @@ private class Table3D(private val game: CarromView, private val art: Bitmap) : G
         val inv = FloatArray(16); Matrix.invertM(inv, 0, c.view, 0)
         glUniform3f(glGetUniformLocation(prog, "uEye"), inv[12], inv[13], inv[14])
         glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tex); glUniform1i(glGetUniformLocation(prog, "uTex"), 0)
-        for (f in frame) draw(f, 0f, 0f, 0f, 0xFF5A3520.toInt(), spec = 0.25f)
-        draw(board, 0f, 0f, 0f, 0xFFFFFFFF.toInt(), spec = 0.12f, useTex = true)
+        draw(apron, 0f, 0f, 0f, 0xFF7A6050.toInt(), spec = 0.1f, texId = woodTex)
+        for (f in frame) draw(f, 0f, 0f, 0f, 0xFFFFFFFF.toInt(), spec = 0.35f, texId = woodTex)
+        draw(board, 0f, 0f, 0f, 0xFFFFFFFF.toInt(), spec = 0.12f, texId = tex)
         // snapshot once: physics runs on the UI thread, so shadow and coin passes must use the same positions
         val list = game.discs
         val snap = ArrayList<Triple<Int, Float, Float>>(list.size)
