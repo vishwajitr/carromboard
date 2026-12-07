@@ -48,25 +48,51 @@ class MainActivity : Activity() {
         ad.show(this)
     }
 
-    @Deprecated("ok") override fun onBackPressed() { if (inGame) menu() else super.onBackPressed() }
+    private var inSettings = false
+    @Deprecated("ok") override fun onBackPressed() { if (inGame || inSettings) menu() else super.onBackPressed() }
+
+    private fun button(label: String, fill: Boolean, onClick: () -> Unit) = Button(this).apply {
+        text = label; setTextColor(if (fill) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt())
+        background = GradientDrawable().apply { cornerRadius = 36f; if (fill) setColor(0xFF1FA3A0.toInt()) else setStroke(4, 0xFFE9CE96.toInt()) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun column(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(80, 0, 80, 0); setBackgroundColor(0xFF1F1A16.toInt()) }
+
+    private fun title(text: String, size: Float, space: Float = 0.18f) = TextView(this).apply { this.text = text; textSize = size; gravity = Gravity.CENTER; setTextColor(0xFFF4E9D0.toInt()); letterSpacing = space }
 
     private fun menu() {
-        inGame = false
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(80, 0, 80, 0); setBackgroundColor(0xFF1F1A16.toInt()) }
-        col.addView(TextView(this).apply { text = "CARROM"; textSize = 44f; gravity = Gravity.CENTER; setTextColor(0xFFF4E9D0.toInt()); letterSpacing = 0.18f; setPadding(0, 0, 0, 48) })
+        inGame = false; inSettings = false
         val dn = resources.displayMetrics.density
-        col.addView(TextView(this).apply { text = "COMPUTER DIFFICULTY"; textSize = 12f; letterSpacing = 0.15f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, 0, 0, (8 * dn).toInt()) })
+        val gap = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * dn).toInt() }
+        val col = column()
+        col.addView(title("CARROM", 44f).apply { setPadding(0, 0, 0, (40 * dn).toInt()) })
+        col.addView(button("Vs Computer", true) { vsAi = true; play() }, gap)
+        col.addView(button("2 Players", false) { vsAi = false; play() }, gap)
+        col.addView(button("Settings", false) { settings() }, gap)
+        setContentView(col)
+    }
+
+    private fun settings() {
+        inGame = false; inSettings = true
+        val dn = resources.displayMetrics.density
+        val col = column()
+        col.addView(title("SETTINGS", 28f, 0.15f).apply { setPadding(0, 0, 0, (32 * dn).toInt()) })
+        col.addView(TextView(this).apply { text = "Computer difficulty"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, 0, 0, (12 * dn).toInt()) })
         col.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             for ((i, name) in LEVELS.withIndex()) addView(Button(this@MainActivity).apply {
                 text = name; isAllCaps = false; textSize = 14f; minHeight = 0; minimumHeight = 0
-                setTextColor(if (i == level) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt())
+                setTextColor(if (i == this@MainActivity.level) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt())
                 background = GradientDrawable().apply { cornerRadius = 36f; if (i == this@MainActivity.level) setColor(0xFFE9CE96.toInt()) else setStroke(3, 0xFFE9CE96.toInt()) }
-                setOnClickListener { level = i; getSharedPreferences("carrom", 0).edit().putInt("level", i).apply(); menu() }
+                setOnClickListener { level = i; getSharedPreferences("carrom", 0).edit().putInt("level", i).apply(); settings() }
             }, LinearLayout.LayoutParams(0, (44 * dn).toInt(), 1f).apply { setMargins((4 * dn).toInt(), 0, (4 * dn).toInt(), 0) })
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = (20 * dn).toInt() })
-        for ((label, ai) in listOf("Vs Computer" to true, "2 Players" to false))
-            col.addView(Button(this).apply { text = label; setTextColor(if (ai) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt()); background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 36f; if (ai) setColor(0xFF1FA3A0.toInt()) else setStroke(4, 0xFFE9CE96.toInt()) }; setOnClickListener { vsAi = ai; play() } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * dn).toInt() })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        col.addView(TextView(this).apply {
+            text = listOf("Easy: the computer misses often.", "Medium: a fair game.", "Hard: the computer aims carefully.")[level]
+            textSize = 13f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, (12 * dn).toInt(), 0, 0)
+        })
+        col.addView(button("\u2039 Back", false) { menu() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (40 * dn).toInt() })
         setContentView(col)
     }
 
