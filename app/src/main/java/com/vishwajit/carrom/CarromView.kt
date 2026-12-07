@@ -197,6 +197,13 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
             c.drawText(name(pl), l + 44f * sc, top + 56f * sc, p)
             p.color = if (active) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt(); p.textSize = 110f * sc; p.isFakeBoldText = true
             c.drawText("${score(pl)}", l + 44f * sc, top + 164f * sc, p); p.isFakeBoldText = false
+            val got = discs.count { !it.alive && it.type == pl + 1 }
+            for (k in 0 until 9) {          // 9 coins each: filled = pocketed
+                val cx = l + cw - 44f * sc - (2 - k % 3) * 34f * sc - 12f * sc; val cy = top + (96f + (k / 3) * 34f) * sc
+                p.style = Paint.Style.FILL; p.color = if (k < got) (if (pl == 0) 0xFFFFF6DE else 0xFF2A2623).toInt() else 0x33000000
+                c.drawCircle(cx, cy, 12f * sc, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 2f * sc; p.color = if (active) 0xFF0B1F1E.toInt() else 0xFF7A5C34.toInt(); c.drawCircle(cx, cy, 12f * sc, p)
+            }
         }
         p.textAlign = Paint.Align.CENTER; p.color = 0xFFF4E9D0.toInt(); p.textSize = 44f * sc
         c.drawText(msg, width / 2f, oy - 85f * sc, p)
@@ -228,23 +235,24 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
         for (t in floatArrayOf(150f, 850f)) {
             for (o in floatArrayOf(-16f, 16f)) { line(c, 190f, t + o, 810f, t + o); line(c, t + o, 190f, t + o, 810f) }
             for (e in floatArrayOf(190f, 810f)) for (pt in listOf(e to t, t to e)) {
-                p.style = Paint.Style.FILL; p.color = 0xFFC0463E.toInt(); c.drawCircle(pt.first, pt.second, 22f, p)
-                p.style = Paint.Style.STROKE; p.color = ink; c.drawCircle(pt.first, pt.second, 22f, p)
+                p.style = Paint.Style.FILL; p.color = 0xFFC0463E.toInt(); c.drawCircle(pt.first, pt.second, 17f, p)
+                p.style = Paint.Style.STROKE; p.color = ink; c.drawCircle(pt.first, pt.second, 17f, p)
             }
         }
         // centre: ring for the coins, small spot, outer decorative ring
         p.strokeWidth = 4f; p.color = ink
         c.drawCircle(500f, 500f, 110f, p); c.drawCircle(500f, 500f, 30f, p); c.drawCircle(500f, 500f, 125f, p)
         p.style = Paint.Style.FILL; p.color = 0xFFC0463E.toInt(); c.drawCircle(500f, 500f, 9f, p)
-        // corner diagonals with the curved arrow tip
-        p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = ink
+        // corner arrows: diagonal line from each pocket toward the centre, with an arrowhead
+        p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = ink; p.strokeCap = Paint.Cap.ROUND
         for ((sx, sy) in listOf(1 to 1, -1 to 1, 1 to -1, -1 to -1)) {
             val x0 = if (sx > 0) 0f else B; val y0 = if (sy > 0) 0f else B
-            line(c, x0 + sx * 62f, y0 + sy * 62f, x0 + sx * 122f, y0 + sy * 122f)
-            val ex = x0 + sx * 122f; val ey = y0 + sy * 122f
-            val start = when { sx > 0 && sy > 0 -> 90f; sx < 0 && sy > 0 -> 180f; sx < 0 -> 270f; else -> 0f }
-            c.drawArc(RectF(ex - 18f, ey - 18f, ex + 18f, ey + 18f), start, 180f, false, p)
+            val ex = x0 + sx * 130f; val ey = y0 + sy * 130f
+            line(c, x0 + sx * 66f, y0 + sy * 66f, ex, ey)
+            line(c, ex, ey, ex - sx * 22f, ey)                 // arrowhead: two short strokes
+            line(c, ex, ey, ex, ey - sy * 22f)
         }
+        p.strokeCap = Paint.Cap.BUTT
         // pockets: small black holes in the corners
         for (k in POCKETS) {
             p.style = Paint.Style.FILL
@@ -255,8 +263,8 @@ class CarromView(ctx: Context, private val vsAi: Boolean, private val level: Int
         }
     }
 
-    private fun fillOf(t: Int) = when (t) { WHITE -> 0xFFF4E9D0; BLACK -> 0xFF2A2623; QUEEN -> 0xFFC23B3B; else -> 0xFF1FA3A0 }.toInt()
-    private fun edgeOf(t: Int) = when (t) { WHITE -> 0xFF9A8A68; BLACK -> 0xFF0D0B0A; QUEEN -> 0xFF7E1F1F; else -> 0xFF0E6F6D }.toInt()
+    private fun fillOf(t: Int) = when (t) { WHITE -> 0xFFFFF6DE; BLACK -> 0xFF2A2623; QUEEN -> 0xFFC23B3B; else -> 0xFF1FA3A0 }.toInt()
+    private fun edgeOf(t: Int) = when (t) { WHITE -> 0xFF7A5C34; BLACK -> 0xFF0D0B0A; QUEEN -> 0xFF7E1F1F; else -> 0xFF0E6F6D }.toInt()
 
     private fun drawDisc(c: Canvas, d: Disc) {
         p.style = Paint.Style.FILL
