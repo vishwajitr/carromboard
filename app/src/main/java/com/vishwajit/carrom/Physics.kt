@@ -9,11 +9,18 @@ const val STRIKER = 0
 const val WHITE = 1
 const val BLACK = 2
 const val QUEEN = 3
-const val POCKET_R = 50f
+// Sizes follow a real 74 cm board: pocket 4.45 cm, coin 3.18 cm, striker 4.13 cm
+const val COIN_R = 21f
+const val STRIKER_R = 28f
+const val POCKET_R = 31f
+const val POCKET_IN = 33f      // pocket centre distance from each wall
+const val BASE_IN = 158f       // striker centre distance from its wall (between the two baselines)
+const val BASE_MIN = 192f      // striker x range along the baseline (the red end circles)
+const val BASE_MAX = B - 192f
 const val FRICTION = 1.3f      // velocity decay per second (exp)
 val POCKETS = arrayOf(
-    floatArrayOf(45f, 45f), floatArrayOf(B - 45f, 45f),
-    floatArrayOf(45f, B - 45f), floatArrayOf(B - 45f, B - 45f)
+    floatArrayOf(POCKET_IN, POCKET_IN), floatArrayOf(B - POCKET_IN, POCKET_IN),
+    floatArrayOf(POCKET_IN, B - POCKET_IN), floatArrayOf(B - POCKET_IN, B - POCKET_IN)
 )
 
 class Disc(val type: Int, var x: Float, var y: Float, val r: Float, val m: Float) {
