@@ -1,6 +1,6 @@
 # Google Play listing - Carrom
 
-**App name:** Carrom  (package `com.vishwajit.carrom`, version 1.1, versionCode 2)
+**App name:** Carrom  (package `com.vishwajit.carrom`, version 1.2, versionCode 3)
 **Short description (80):** Real carrom board: play the computer or a friend, Time Trial and 80 challenges.
 **Category:** Games > Board  |  **Contains ads:** Yes  |  **Target audience:** 13+ (not designed for children)
 

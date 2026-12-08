@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "800249765236",
+    "project_id": "carrom-e7a97",
+    "storage_bucket": "carrom-e7a97.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:800249765236:android:4c67e892289b0fa711e021",
+        "android_client_info": {
+          "package_name": "com.vishwajit.carrom"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBk5yKpis00lfmeiz5SueX-cVdetux7Sy0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
