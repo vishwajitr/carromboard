@@ -18,12 +18,25 @@ import kotlin.math.sin
 
 val LEVELS = arrayOf("Easy", "Medium", "Hard")
 
-/** App colours: blue gradient theme (the board itself keeps its wood and black). */
+/** A colour theme for the app chrome (the board itself keeps its wood and black). */
+class Theme(val name: String, bgTop: Long, bgBot: Long, acc1: Long, acc2: Long, line: Long, muted: Long) {
+    val bgTop = bgTop.toInt(); val bgBot = bgBot.toInt(); val acc1 = acc1.toInt(); val acc2 = acc2.toInt(); val line = line.toInt(); val muted = muted.toInt()
+}
+val THEMES = arrayOf(
+    Theme("Blue", 0xFF081634, 0xFF17458F, 0xFF4FB3FF, 0xFF1E5FD8, 0xFF8EC5FF, 0xFFA9C4EA),
+    Theme("Purple", 0xFF170A30, 0xFF4A1F8C, 0xFFC07CFF, 0xFF7B3FE4, 0xFFCDA8FF, 0xFFC9B5EA),
+    Theme("Teal", 0xFF05211D, 0xFF0E5A50, 0xFF4FE0C8, 0xFF139E8C, 0xFF8EEADB, 0xFFA6D9CF),
+    Theme("Sunset", 0xFF2A0F1A, 0xFF8A2E3B, 0xFFFFB25C, 0xFFE8533B, 0xFFFFC48E, 0xFFEAB9A9),
+    Theme("Green", 0xFF0A2410, 0xFF1F6B2E, 0xFF8BE36A, 0xFF2E9E43, 0xFFB2EE9C, 0xFFB6D9B0),
+    Theme("Classic", 0xFF1F1A16, 0xFF2E251E, 0xFF3FC1BC, 0xFF1FA3A0, 0xFFE9CE96, 0xFFCDBE9F))
+
+/** Current app colours; [t] is picked in Settings. */
 object Ui {
-    const val BG_TOP = 0xFF081634.toInt(); const val BG_BOT = 0xFF17458F.toInt()
-    const val ACC1 = 0xFF4FB3FF.toInt(); const val ACC2 = 0xFF1E5FD8.toInt()      // accent gradient
-    const val CARD = 0x33FFFFFF; const val LINE = 0xFF8EC5FF.toInt()
-    const val TEXT = 0xFFF2F7FF.toInt(); const val MUTED = 0xFFA9C4EA.toInt(); const val ON_ACC = 0xFFFFFFFF.toInt()
+    var t = THEMES[0]
+    val BG_TOP get() = t.bgTop; val BG_BOT get() = t.bgBot
+    val ACC1 get() = t.acc1; val ACC2 get() = t.acc2     // accent gradient
+    val LINE get() = t.line; val MUTED get() = t.muted
+    const val CARD = 0x33FFFFFF; const val TEXT = 0xFFF2F7FF.toInt(); const val ON_ACC = 0xFFFFFFFF.toInt()
 }
 const val CLASSIC = 0; const val PRACTICE = 1; const val TRIAL = 2; const val CHALLENGE = 3
 const val CHALLENGE_LEVELS = 80

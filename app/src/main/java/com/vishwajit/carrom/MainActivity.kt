@@ -30,7 +30,7 @@ class MainActivity : Activity() {
     private var interstitial: InterstitialAd? = null
     private var banner: AdView? = null
 
-    override fun onCreate(b: Bundle?) { super.onCreate(b); level = prefs.getInt("level", 1); chLevel = prefs.getInt("challenge", 1); skin = prefs.getInt("skin", 0); Sfx.on = prefs.getBoolean("sound", true); Sfx.init(this); MobileAds.initialize(this); loadInterstitial(); menu() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); level = prefs.getInt("level", 1); chLevel = prefs.getInt("challenge", 1); skin = prefs.getInt("skin", 0); Ui.t = THEMES[prefs.getInt("theme", 0).coerceIn(0, THEMES.size - 1)]; Sfx.on = prefs.getBoolean("sound", true); Sfx.init(this); MobileAds.initialize(this); loadInterstitial(); menu() }
 
     override fun onDestroy() { banner?.destroy(); super.onDestroy() }
 
@@ -101,6 +101,17 @@ class MainActivity : Activity() {
             text = listOf("Easy: the computer misses often.", "Medium: a fair game.", "Hard: the computer aims carefully.")[level]
             textSize = 13f; gravity = Gravity.CENTER; setTextColor(Ui.MUTED); setPadding(0, (12 * dn).toInt(), 0, 0)
         })
+        col.addView(TextView(this).apply { text = "Theme \u00b7 " + Ui.t.name; textSize = 16f; gravity = Gravity.CENTER; setTextColor(Ui.MUTED); setPadding(0, (24 * dn).toInt(), 0, (10 * dn).toInt()) })
+        col.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            for (th in THEMES) addView(View(this@MainActivity).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(th.acc1, th.acc2, th.bgBot)).apply {
+                    shape = GradientDrawable.OVAL; setStroke((if (th === Ui.t) 4 else 1) * dn.toInt(), if (th === Ui.t) Ui.TEXT else th.line)
+                }
+                contentDescription = th.name + " theme"
+                setOnClickListener { Ui.t = th; prefs.edit().putInt("theme", THEMES.indexOf(th)).apply(); settings() }
+            }, LinearLayout.LayoutParams((40 * dn).toInt(), (40 * dn).toInt()).apply { setMargins((6 * dn).toInt(), 0, (6 * dn).toInt(), 0) })
+        })
         col.addView(TextView(this).apply { text = "Striker"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(Ui.MUTED); setPadding(0, (24 * dn).toInt(), 0, (10 * dn).toInt()) })
         for (row in 0..1) col.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -115,7 +126,7 @@ class MainActivity : Activity() {
         col.addView(button("Sound: " + if (Sfx.on) "On" else "Off", false) { Sfx.on = !Sfx.on; prefs.edit().putBoolean("sound", Sfx.on).apply(); settings() },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (20 * dn).toInt() })
         col.addView(button("\u2039 Back", false) { menu() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (20 * dn).toInt() })
-        setContentView(col)
+        setContentView(android.widget.ScrollView(this).apply { isFillViewport = true; background = screenBg(); addView(col) })
     }
 
     private fun play(): Unit {
