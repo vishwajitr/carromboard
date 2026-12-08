@@ -330,51 +330,85 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         }
     }
 
-    /** Corner arrow (top-left, rotated for the others): long double-headed diagonal, curved arrow, small junction circle. */
+    /** Corner arrow (top-left, rotated for the others): double-headed diagonal, two curved arrows around it, small junction circle. */
     private fun drawCorner(c: Canvas) {
         p.style = Paint.Style.STROKE; p.color = INK; p.strokeWidth = 3f; p.strokeCap = Paint.Cap.ROUND
-        line(c, 66f, 66f, 335f, 335f)
+        line(c, 66f, 66f, 330f, 330f)
         val d = 0.7071f
-        arrowHead(c, 335f, 335f, d, d); arrowHead(c, 66f, 66f, -d, -d)
-        val cx = 285f; val cy = 285f; val r = 46f
-        c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), 40f, 270f, false, p)
-        val ex = cx + r * cos(Math.toRadians(310.0)).toFloat(); val ey = cy + r * sin(Math.toRadians(310.0)).toFloat()
-        arrowHead(c, ex, ey, 0.766f, 0.643f)
-        p.style = Paint.Style.FILL; p.color = 0xFFF2E2C2.toInt(); c.drawCircle(158f, 158f, 11f, p)
+        arrowHead(c, 330f, 330f, d, d); arrowHead(c, 66f, 66f, -d, -d)
+        val cx = 278f; val cy = 278f; val r = 50f
+        for (start in floatArrayOf(75f, 255f)) {            // two arcs, each ending in an arrowhead (clockwise)
+            c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), start, 120f, false, p)
+            val e = Math.toRadians((start + 120f).toDouble())
+            arrowHead(c, cx + r * cos(e).toFloat(), cy + r * sin(e).toFloat(), -sin(e).toFloat(), cos(e).toFloat())
+        }
+        p.style = Paint.Style.FILL; p.color = 0xFFF3E3C6.toInt(); c.drawCircle(158f, 158f, 11f, p)
         p.style = Paint.Style.STROKE; p.color = INK; c.drawCircle(158f, 158f, 11f, p)
         p.strokeCap = Paint.Cap.BUTT
     }
 
-    private fun spike(c: Canvas, ang: Float, len: Float, w: Float, color: Int) {
+    /** Star point from the hub outwards; two-tone: [left] on one side of the axis, [right] on the other. */
+    private fun spike(c: Canvas, ang: Float, len: Float, w: Float, left: Int, right: Int) {
         c.save(); c.rotate(ang, 500f, 500f)
-        val path = android.graphics.Path().apply { moveTo(500f + len, 500f); lineTo(500f + 22f, 500f - w); lineTo(500f + 22f, 500f + w); close() }
-        p.style = Paint.Style.FILL; p.color = color; c.drawPath(path, p); c.restore()
+        for ((side, col) in listOf(-1f to left, 1f to right)) {
+            val path = android.graphics.Path().apply { moveTo(500f + len, 500f); lineTo(500f + 18f, 500f + side * w); lineTo(500f + 18f, 500f); close() }
+            p.style = Paint.Style.FILL; p.color = col; c.drawPath(path, p)
+        }
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = INK
+        c.drawPath(android.graphics.Path().apply { moveTo(500f + len, 500f); lineTo(500f + 18f, 500f - w); lineTo(500f + 18f, 500f + w); close() }, p)
+        c.restore()
+    }
+
+    /** Birch plywood grain: wavy, mostly vertical streaks (built once, reused every frame). */
+    private val grain: List<Pair<android.graphics.Path, Int>> by lazy {
+        val rnd = kotlin.random.Random(11)
+        List(46) {
+            val x0 = rnd.nextFloat() * B; val a1 = 6f + rnd.nextFloat() * 22f; val f1 = 0.004f + rnd.nextFloat() * 0.01f; val ph = rnd.nextFloat() * 6f
+            val path = android.graphics.Path(); path.moveTo(x0, 0f)
+            var y = 0f
+            while (y <= B) { path.lineTo(x0 + a1 * sin(y * f1 + ph) + 5f * sin(y * 0.031f + ph * 2), y); y += 10f }
+            path to (if (rnd.nextInt(3) == 0) 0x18A0703A else 0x0EB07A40)
+        }
+    }
+
+    private fun drawPocket(c: Canvas, x: Float, y: Float) {
+        val r = POCKET_R
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(x, y, r, intArrayOf(0xFF7E1418.toInt(), 0xFFB4262C.toInt(), 0xFF8A1A1E.toInt()), floatArrayOf(0f, 0.75f, 1f), Shader.TileMode.CLAMP)
+        c.drawCircle(x, y, r, p); p.shader = null
+        c.save(); c.clipPath(android.graphics.Path().apply { addCircle(x, y, r, android.graphics.Path.Direction.CW) })
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f; p.color = 0x66400608
+        var k = -2 * r
+        while (k <= 2 * r) { line(c, x + k - r, y - r, x + k + r, y + r); line(c, x + k + r, y - r, x + k - r, y + r); k += 6f }   // net mesh
+        c.restore()
+        p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = 0xFF2A0A0A.toInt(); c.drawCircle(x, y, r, p)
     }
 
     private fun drawBoard(c: Canvas) {
+        // black lacquered frame
         p.style = Paint.Style.FILL
-        p.shader = LinearGradient(0f, 0f, B, B, 0xFF7A4B2A.toInt(), 0xFF43281A.toInt(), Shader.TileMode.CLAMP)
-        c.drawRoundRect(RectF(-45f, -45f, B + 45f, B + 45f), 56f, 56f, p)
-        p.shader = LinearGradient(0f, 0f, B, B, 0xFFF1E0BC.toInt(), 0xFFE6CFA3.toInt(), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, -45f, 0f, B + 45f, 0xFF262322.toInt(), 0xFF0A0908.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(-45f, -45f, B + 45f, B + 45f), 14f, 14f, p)
+        // birch plywood
+        p.shader = LinearGradient(0f, 0f, B, B, 0xFFF1DDBB.toInt(), 0xFFE2C79B.toInt(), Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, B, B, p); p.shader = null
-        p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x1A8A6035
-        for (k in 1..15) c.drawLine(0f, k * 62.5f, B, k * 62.5f, p)          // plywood grain
-        p.strokeWidth = 8f; p.color = 0xFF3A2314.toInt(); c.drawRect(0f, 0f, B, B, p)
+        p.style = Paint.Style.STROKE; p.strokeCap = Paint.Cap.ROUND
+        c.save(); c.clipRect(0f, 0f, B, B)
+        for ((path, col) in grain) { p.color = col; p.strokeWidth = 2.5f; c.drawPath(path, p) }
+        c.restore()
+        p.strokeCap = Paint.Cap.BUTT
+        p.strokeWidth = 6f; p.color = 0xFF000000.toInt(); c.drawRect(0f, 0f, B, B, p)
         p.strokeWidth = 3f; p.color = INK; c.drawRect(158f, 158f, B - 158f, B - 158f, p)   // thin inner square
         for (k in 0 until 4) { c.save(); c.rotate(90f * k, 500f, 500f); drawBaseline(c); drawCorner(c); c.restore() }
-        // centre: red ring between thin black circles, eight-point star, red hub
-        p.style = Paint.Style.STROKE; p.strokeWidth = 10f; p.color = RED; c.drawCircle(500f, 500f, 146f, p)
-        p.strokeWidth = 3f; p.color = INK; c.drawCircle(500f, 500f, 152f, p); c.drawCircle(500f, 500f, 140f, p); c.drawCircle(500f, 500f, 120f, p)
-        for (k in 0 until 4) { spike(c, 45f + 90f * k, 100f, 15f, RED); spike(c, 90f * k, 125f, 17f, INK) }
-        p.style = Paint.Style.FILL; p.color = INK; c.drawCircle(500f, 500f, 34f, p); p.color = RED; c.drawCircle(500f, 500f, 26f, p)
-        // pockets
-        for (k in POCKETS) {
-            p.style = Paint.Style.FILL
-            p.shader = RadialGradient(k[0], k[1], POCKET_R, intArrayOf(0xFF000000.toInt(), 0xFF120E0B.toInt(), 0xFF2A1D14.toInt()), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(k[0], k[1], POCKET_R, p); p.shader = null
-            p.style = Paint.Style.STROKE; p.strokeWidth = 5f; p.color = 0xFF3A2314.toInt()
-            c.drawCircle(k[0], k[1], POCKET_R, p)
+        // centre: thin double circle, eight-point two-tone star, red hub
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = INK
+        c.drawCircle(500f, 500f, 126f, p); c.drawCircle(500f, 500f, 118f, p)
+        for (k in 0 until 4) {
+            spike(c, 45f + 90f * k, 108f, 15f, RED, INK)
+            spike(c, 90f * k, 118f, 15f, INK, 0xFFF3E3C6.toInt())
         }
+        p.style = Paint.Style.FILL; p.color = INK; c.drawCircle(500f, 500f, 26f, p); p.color = RED; c.drawCircle(500f, 500f, 19f, p)
+        for (k in POCKETS) drawPocket(c, k[0], k[1])
     }
 
     private fun fillOf(t: Int) = when (t) { WHITE -> 0xFFFFF6DE; BLACK -> 0xFF2A2623; QUEEN -> 0xFFC23B3B; else -> SKINS[skin].first }.toInt()
