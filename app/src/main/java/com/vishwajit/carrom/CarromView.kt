@@ -1,7 +1,6 @@
 package com.vishwajit.carrom
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -35,8 +34,7 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
     private val H = 1f / 240f
     private val striker = Disc(STRIKER, 500f, 870f, 24f, 2.5f)
     private val queen = Disc(QUEEN, 500f, 500f, 18f, 1f)
-    val discs = ArrayList<Disc>()
-    private val b2s = android.graphics.Matrix(); private val s2b = android.graphics.Matrix()
+    private val discs = ArrayList<Disc>()
     private val pocketed = ArrayList<Disc>()
     private var turn = 0            // 0 = white (bottom), 1 = black (top)
     private var moving = false
@@ -201,7 +199,7 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (over || moving || (vsAi && turn == 1)) return true
-        val pt = floatArrayOf(e.x, e.y); s2b.mapPoints(pt); val bx = pt[0]; val by = pt[1]
+        val bx = (e.x - ox) / sc; val by = (e.y - oy) / sc
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (hypot(bx - striker.x, by - striker.y) < 70f) { mode = 2; aimX = bx; aimY = by }
@@ -225,18 +223,6 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         return true
     }
 
-    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        val cam = Cam(w, h)
-        b2s.setPolyToPoly(floatArrayOf(0f, 0f, B, 0f, B, B, 0f, B), 0, cam.corners, 0, 4); b2s.invert(s2b)
-    }
-
-    /** Flat board artwork (markings, pockets), used as the 3D table's texture. */
-    fun boardBitmap(): Bitmap {
-        val bm = Bitmap.createBitmap(2048, 2048, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bm); c.scale(2048f / B, 2048f / B); drawBoard(c)
-        return bm
-    }
-
     override fun onDraw(c: Canvas) {
         val now = System.nanoTime()
         if (lastNs == 0L) lastNs = now
@@ -256,15 +242,20 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         if (!moving && !over && !single && vsAi && turn == 1 && now >= aiAt) aiPlay()
 
         sc = min(width, height) / (B + 140f); ox = (width - B * sc) / 2; oy = (height - B * sc) / 2
-        drawHud(c)                    // the table itself is drawn in 3D by Table3DView underneath
-        c.save(); c.concat(b2s)
+        c.drawColor(0xFF1F1A16.toInt())
+        drawHud(c)
+        c.save(); c.translate(ox, oy); c.scale(sc, sc)
+        drawBoard(c)
+        p.style = Paint.Style.FILL; p.color = 0x48000000
+        for (d in discs) if (d.alive) c.drawCircle(d.x + 3f, d.y + 5f, d.r, p)
+        for (d in discs) if (d.alive) drawDisc(c, d)
         if (mode == 2 && !moving) drawAim(c)
         c.restore()
         postInvalidateOnAnimation()
     }
 
-    fun mix(c: Int, w: Float): Int {   // w > 0 lightens, w < 0 darkens
-        fun ch(v: Int) = (if (w >= 0) v + (255 - v) * w else v * (1 + w)).toInt()
+    private fun mix(c: Int, w: Float): Int {
+        fun ch(v: Int) = (v + (255 - v) * w).toInt()
         return Color.rgb(ch(Color.red(c)), ch(Color.green(c)), ch(Color.blue(c)))
     }
 
@@ -386,8 +377,20 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         }
     }
 
-    fun fillOf(t: Int) = when (t) { WHITE -> 0xFFFFF6DE; BLACK -> 0xFF2A2623; QUEEN -> 0xFFC23B3B; else -> SKINS[skin].first }.toInt()
+    private fun fillOf(t: Int) = when (t) { WHITE -> 0xFFFFF6DE; BLACK -> 0xFF2A2623; QUEEN -> 0xFFC23B3B; else -> SKINS[skin].first }.toInt()
     private fun edgeOf(t: Int) = when (t) { WHITE -> 0xFF7A5C34; BLACK -> 0xFF0D0B0A; QUEEN -> 0xFF7E1F1F; else -> SKINS[skin].second }.toInt()
+
+    private fun drawDisc(c: Canvas, d: Disc) {
+        p.style = Paint.Style.FILL
+        val base = fillOf(d.type)
+        p.shader = RadialGradient(d.x - d.r * 0.35f, d.y - d.r * 0.35f, d.r * 1.25f, mix(base, 0.22f), base, Shader.TileMode.CLAMP)
+        c.drawCircle(d.x, d.y, d.r, p); p.shader = null
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = edgeOf(d.type)
+        c.drawCircle(d.x, d.y, d.r, p)
+        p.strokeWidth = 2f
+        if (d.type == STRIKER) p.color = 0x99FFFFFF.toInt() else p.color = (edgeOf(d.type) and 0x00FFFFFF) or 0x8C000000.toInt()
+        c.drawCircle(d.x, d.y, d.r * (if (d.type == STRIKER) 0.55f else 0.62f), p)
+    }
 
     private fun drawAim(c: Canvas) {
         val dx = striker.x - aimX; val dy = striker.y - aimY
