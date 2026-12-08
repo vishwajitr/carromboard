@@ -18,7 +18,8 @@ Carrom is the classic tabletop game on your phone, on a board that looks like th
 **Release notes (1.1):** Real carrom board design, new Time Trial, Challenge and Practice modes, colour themes, striker choice and sound.
 
 ## Console answers
-- **Privacy policy URL:** https://github.com/vishwajitr/carromboard/blob/main/PRIVACY.md  (add your contact email first, then push)
+- **Privacy policy URL:** https://github.com/vishwajitr/carromboard/blob/main/PRIVACY.md
+- **Support / contact email:** vihagamesstore@gmail.com
 - **Ads:** Yes (AdMob).  **App access:** all functionality available without login.
 - **Content rating (IARC):** no violence, no user-generated content, no gambling, no in-app purchases -> expect Everyone.
 - **Data safety:** collects nothing itself. Declare the AdMob SDK data: Device or other IDs (advertising ID) and approximate location (IP) for Advertising; not shared for other purposes; not encrypted-at-rest applicable; users cannot request deletion in-app.

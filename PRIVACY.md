@@ -16,4 +16,4 @@ The app is not directed to children under 13.
 If this policy changes, the updated version will be posted at this address with a new date.
 
 ## Contact
-vishwajitrikame@gmail.com
+vihagamesstore@gmail.com
