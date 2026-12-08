@@ -24,8 +24,8 @@ android {
         applicationId = "com.vishwajit.carrom"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         // Google's public TEST ids by default; real ids come from ~/.gradle/gradle.properties (CARROM_ADMOB_*) in release only
         manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("String", "BANNER_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
