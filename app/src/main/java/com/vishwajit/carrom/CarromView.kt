@@ -17,12 +17,20 @@ import kotlin.math.min
 import kotlin.math.sin
 
 val LEVELS = arrayOf("Easy", "Medium", "Hard")
+
+/** App colours: blue gradient theme (the board itself keeps its wood and black). */
+object Ui {
+    const val BG_TOP = 0xFF081634.toInt(); const val BG_BOT = 0xFF17458F.toInt()
+    const val ACC1 = 0xFF4FB3FF.toInt(); const val ACC2 = 0xFF1E5FD8.toInt()      // accent gradient
+    const val CARD = 0x33FFFFFF; const val LINE = 0xFF8EC5FF.toInt()
+    const val TEXT = 0xFFF2F7FF.toInt(); const val MUTED = 0xFFA9C4EA.toInt(); const val ON_ACC = 0xFFFFFFFF.toInt()
+}
 const val CLASSIC = 0; const val PRACTICE = 1; const val TRIAL = 2; const val CHALLENGE = 3
 const val CHALLENGE_LEVELS = 80
 const val TRIAL_SECONDS = 240f
 /** Striker looks: fill, rim. Picked in Settings. */
 val SKINS = arrayOf(
-    0xFF1FA3A0 to 0xFF0E6F6D, 0xFFE0A21B to 0xFF8A5E06, 0xFF8E5BD9 to 0xFF4B2A8A, 0xFFE0568A to 0xFF8A2350, 0xFF4A8FE0 to 0xFF1F4F8A,
+    0xFF2F80ED to 0xFF174EA6, 0xFFE0A21B to 0xFF8A5E06, 0xFF8E5BD9 to 0xFF4B2A8A, 0xFFE0568A to 0xFF8A2350, 0xFF1FA3A0 to 0xFF0E6F6D,
     0xFFE8E8E8 to 0xFF6E6E6E, 0xFF55B04A to 0xFF2A6B22, 0xFFE07A33 to 0xFF8A4310, 0xFF2B2B2B to 0xFF000000, 0xFFD94040 to 0xFF7A1717)
 var skin = 0
 
@@ -242,7 +250,6 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         if (!moving && !over && !single && vsAi && turn == 1 && now >= aiAt) aiPlay()
 
         sc = min(width, height) / (B + 140f); ox = (width - B * sc) / 2; oy = (height - B * sc) / 2
-        c.drawColor(0xFF1F1A16.toInt())
         drawHud(c)
         c.save(); c.translate(ox, oy); c.scale(sc, sc)
         drawBoard(c)
@@ -278,12 +285,13 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         for (pl in 0..1) {
             val active = if (single) pl == 0 else turn == pl && !over
             val l = m + pl * (cw + gap)
-            p.style = Paint.Style.FILL; p.color = if (active) 0xFF1FA3A0.toInt() else 0xFF2E2721.toInt()
-            c.drawRoundRect(RectF(l, top, l + cw, top + ch), 40f * sc, 40f * sc, p)
+            p.style = Paint.Style.FILL; p.color = if (active) Color.BLACK else Ui.CARD
+            if (active) p.shader = LinearGradient(l, top, l + cw, top + ch, Ui.ACC1, Ui.ACC2, Shader.TileMode.CLAMP)
+            c.drawRoundRect(RectF(l, top, l + cw, top + ch), 40f * sc, 40f * sc, p); p.shader = null
             p.textAlign = Paint.Align.LEFT
-            p.color = if (active) 0xFF0B1F1E.toInt() else 0xFFCDBE9F.toInt(); p.textSize = 36f * sc
+            p.color = if (active) Ui.ON_ACC else Ui.MUTED; p.textSize = 36f * sc
             c.drawText(cardTitle(pl), l + 44f * sc, top + 56f * sc, p)
-            p.color = if (active) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt(); p.textSize = 110f * sc; p.isFakeBoldText = true
+            p.color = if (active) Ui.ON_ACC else Ui.TEXT; p.textSize = 110f * sc; p.isFakeBoldText = true
             c.drawText(cardValue(pl), l + 44f * sc, top + 164f * sc, p); p.isFakeBoldText = false
             if (single) continue
             val got = discs.count { !it.alive && it.type == pl + 1 }
@@ -291,12 +299,12 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
                 val cx = l + cw - 44f * sc - (2 - k % 3) * 34f * sc - 12f * sc; val cy = top + (96f + (k / 3) * 34f) * sc
                 p.style = Paint.Style.FILL; p.color = if (k < got) (if (pl == 0) 0xFFFFF6DE else 0xFF2A2623).toInt() else 0x33000000
                 c.drawCircle(cx, cy, 12f * sc, p)
-                p.style = Paint.Style.STROKE; p.strokeWidth = 2f * sc; p.color = if (active) 0xFF0B1F1E.toInt() else 0xFF7A5C34.toInt(); c.drawCircle(cx, cy, 12f * sc, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 2f * sc; p.color = if (active) Ui.ON_ACC else Ui.LINE; c.drawCircle(cx, cy, 12f * sc, p)
             }
         }
-        p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.color = 0xFFF4E9D0.toInt(); p.textSize = 44f * sc
+        p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.color = Ui.TEXT; p.textSize = 44f * sc
         c.drawText(msg, width / 2f, oy - 85f * sc, p)
-        p.textSize = 28f * sc; p.color = 0xFFCDBE9F.toInt()
+        p.textSize = 28f * sc; p.color = Ui.MUTED
         val hint = when {
             mode == 2 && hypot(striker.x - aimX, striker.y - aimY) <= CANCEL_R -> "Release here = cancel  \u00b7  drag further back to aim"
             mode == 2 -> "Power ${(power(hypot(striker.x - aimX, striker.y - aimY)) * 100).toInt()}%  \u00b7  release to shoot, or drag back into the ring to cancel"
@@ -373,17 +381,26 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         }
     }
 
+    /** Pocket: a hole with a red net bag seen inside it. */
     private fun drawPocket(c: Canvas, x: Float, y: Float) {
         val r = POCKET_R
-        p.style = Paint.Style.FILL
-        p.shader = RadialGradient(x, y, r, intArrayOf(0xFF7E1418.toInt(), 0xFFB4262C.toInt(), 0xFF8A1A1E.toInt()), floatArrayOf(0f, 0.75f, 1f), Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, r, p); p.shader = null
-        c.save(); c.clipPath(android.graphics.Path().apply { addCircle(x, y, r, android.graphics.Path.Direction.CW) })
-        p.style = Paint.Style.STROKE; p.strokeWidth = 1.2f; p.color = 0x66400608
+        val hole = android.graphics.Path().apply { addCircle(x, y, r, android.graphics.Path.Direction.CW) }
+        c.save(); c.clipPath(hole)
+        // net bag: bright red, deeper (darker) toward the middle where it sags
+        p.style = Paint.Style.FILL; p.color = Color.BLACK      // opaque: paint alpha also scales shaders
+        p.shader = RadialGradient(x + 3f, y + 3f, r, intArrayOf(0xFF6E0E13.toInt(), 0xFFA81E25.toInt(), 0xFFCF333A.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(x - r, y - r, x + r, y + r, p); p.shader = null
+        // knotted mesh
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1f; p.color = 0x55FF9A9A
         var k = -2 * r
-        while (k <= 2 * r) { line(c, x + k - r, y - r, x + k + r, y + r); line(c, x + k + r, y - r, x + k - r, y + r); k += 6f }   // net mesh
+        while (k <= 2 * r) { line(c, x + k - r, y - r, x + k + r, y + r); line(c, x + k + r, y - r, x + k - r, y + r); k += 5f }
+        // the board's lip shades the upper-left inside of the hole
+        p.style = Paint.Style.FILL; p.color = Color.BLACK
+        p.shader = RadialGradient(x + 7f, y + 7f, r * 1.15f, intArrayOf(0x00000000, 0x00000000, 0xB0000000.toInt()), floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        c.drawRect(x - r, y - r, x + r, y + r, p); p.shader = null
         c.restore()
-        p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = 0xFF2A0A0A.toInt(); c.drawCircle(x, y, r, p)
+        // cut edge
+        p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0xFF2A0D0D.toInt(); c.drawCircle(x, y, r, p)
     }
 
     private fun drawBoard(c: Canvas) {
@@ -442,7 +459,7 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         if (cancel) return
         p.style = Paint.Style.STROKE; p.strokeWidth = 5f
         p.color = Color.argb(120, 0, 0, 0); c.drawLine(striker.x, striker.y, aimX, aimY, p)
-        p.color = 0xFF1FA3A0.toInt(); p.strokeCap = Paint.Cap.ROUND; p.pathEffect = DashPathEffect(floatArrayOf(2f, 20f), 0f)
+        p.color = Ui.ACC2; p.strokeCap = Paint.Cap.ROUND; p.pathEffect = DashPathEffect(floatArrayOf(2f, 20f), 0f)
         val len = 120f + 400f * power(d)
         c.drawLine(striker.x, striker.y, striker.x + dx / d * len, striker.y + dy / d * len, p)
         p.pathEffect = null; p.strokeCap = Paint.Cap.BUTT

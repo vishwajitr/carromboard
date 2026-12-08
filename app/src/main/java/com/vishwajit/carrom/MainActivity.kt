@@ -55,14 +55,17 @@ class MainActivity : Activity() {
     @Deprecated("ok") override fun onBackPressed() { if (inGame || inSettings) menu() else super.onBackPressed() }
 
     private fun button(label: String, fill: Boolean, onClick: () -> Unit) = Button(this).apply {
-        text = label; setTextColor(if (fill) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt())
-        background = GradientDrawable().apply { cornerRadius = 36f; if (fill) setColor(0xFF1FA3A0.toInt()) else setStroke(4, 0xFFE9CE96.toInt()) }
+        text = label; setTextColor(if (fill) Ui.ON_ACC else Ui.TEXT)
+        background = if (fill) accent(36f) else GradientDrawable().apply { cornerRadius = 36f; setColor(Ui.CARD); setStroke(3, Ui.LINE) }
         setOnClickListener { onClick() }
     }
 
-    private fun column(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(80, 0, 80, 0); setBackgroundColor(0xFF1F1A16.toInt()) }
+    private fun accent(radius: Float) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Ui.ACC1, Ui.ACC2)).apply { cornerRadius = radius }
+    private fun screenBg() = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(Ui.BG_TOP, Ui.BG_BOT))
 
-    private fun title(text: String, size: Float, space: Float = 0.18f) = TextView(this).apply { this.text = text; textSize = size; gravity = Gravity.CENTER; setTextColor(0xFFF4E9D0.toInt()); letterSpacing = space }
+    private fun column(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(80, 0, 80, 0); background = screenBg() }
+
+    private fun title(text: String, size: Float, space: Float = 0.18f) = TextView(this).apply { this.text = text; textSize = size; gravity = Gravity.CENTER; setTextColor(Ui.TEXT); letterSpacing = space }
 
     private fun menu() {
         inGame = false; inSettings = false
@@ -84,27 +87,27 @@ class MainActivity : Activity() {
         val dn = resources.displayMetrics.density
         val col = column()
         col.addView(title("SETTINGS", 28f, 0.15f).apply { setPadding(0, 0, 0, (32 * dn).toInt()) })
-        col.addView(TextView(this).apply { text = "Computer difficulty"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, 0, 0, (12 * dn).toInt()) })
+        col.addView(TextView(this).apply { text = "Computer difficulty"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(Ui.MUTED); setPadding(0, 0, 0, (12 * dn).toInt()) })
         col.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
             for ((i, name) in LEVELS.withIndex()) addView(Button(this@MainActivity).apply {
                 text = name; isAllCaps = false; textSize = 14f; minHeight = 0; minimumHeight = 0
-                setTextColor(if (i == this@MainActivity.level) 0xFF0B1F1E.toInt() else 0xFFF4E9D0.toInt())
-                background = GradientDrawable().apply { cornerRadius = 36f; if (i == this@MainActivity.level) setColor(0xFFE9CE96.toInt()) else setStroke(3, 0xFFE9CE96.toInt()) }
+                setTextColor(if (i == this@MainActivity.level) Ui.ON_ACC else Ui.TEXT)
+                background = if (i == this@MainActivity.level) accent(36f) else GradientDrawable().apply { cornerRadius = 36f; setStroke(3, Ui.LINE) }
                 setOnClickListener { level = i; getSharedPreferences("carrom", 0).edit().putInt("level", i).apply(); settings() }
             }, LinearLayout.LayoutParams(0, (44 * dn).toInt(), 1f).apply { setMargins((4 * dn).toInt(), 0, (4 * dn).toInt(), 0) })
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         col.addView(TextView(this).apply {
             text = listOf("Easy: the computer misses often.", "Medium: a fair game.", "Hard: the computer aims carefully.")[level]
-            textSize = 13f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, (12 * dn).toInt(), 0, 0)
+            textSize = 13f; gravity = Gravity.CENTER; setTextColor(Ui.MUTED); setPadding(0, (12 * dn).toInt(), 0, 0)
         })
-        col.addView(TextView(this).apply { text = "Striker"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(0xFFCDBE9F.toInt()); setPadding(0, (24 * dn).toInt(), 0, (10 * dn).toInt()) })
+        col.addView(TextView(this).apply { text = "Striker"; textSize = 16f; gravity = Gravity.CENTER; setTextColor(Ui.MUTED); setPadding(0, (24 * dn).toInt(), 0, (10 * dn).toInt()) })
         for (row in 0..1) col.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER
             for (i in row * 5 until row * 5 + 5) addView(View(this@MainActivity).apply {
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL; setColor(SKINS[i].first.toInt())
-                    setStroke((if (i == skin) 4 else 2) * dn.toInt(), if (i == skin) 0xFFF4E9D0.toInt() else SKINS[i].second.toInt())
+                    setStroke((if (i == skin) 4 else 2) * dn.toInt(), if (i == skin) Ui.TEXT else SKINS[i].second.toInt())
                 }
                 setOnClickListener { skin = i; prefs.edit().putInt("skin", i).apply(); settings() }
             }, LinearLayout.LayoutParams((44 * dn).toInt(), (44 * dn).toInt()).apply { setMargins((6 * dn).toInt(), (4 * dn).toInt(), (6 * dn).toInt(), (4 * dn).toInt()) })
@@ -132,8 +135,8 @@ class MainActivity : Activity() {
         val d = resources.displayMetrics.density
         fun pill(label: String, onClick: () -> Unit) = Button(this).apply {
             text = label; isAllCaps = false; textSize = 15f; minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
-            setTextColor(0xFFF4E9D0.toInt()); setPadding((18 * d).toInt(), 0, (18 * d).toInt(), 0)
-            background = GradientDrawable().apply { cornerRadius = 24 * d; setStroke((2 * d).toInt(), 0xFFE9CE96.toInt()) }
+            setTextColor(Ui.TEXT); setPadding((18 * d).toInt(), 0, (18 * d).toInt(), 0)
+            background = GradientDrawable().apply { cornerRadius = 24 * d; setColor(Ui.CARD); setStroke((2 * d).toInt(), Ui.LINE) }
             setOnClickListener { onClick() }
         }
         val bar = LinearLayout(this).apply {
@@ -145,7 +148,7 @@ class MainActivity : Activity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF1F1A16.toInt())
+            background = screenBg()
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(game, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (8 * d).toInt() })
