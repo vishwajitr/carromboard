@@ -22,7 +22,7 @@ Carrom is the classic tabletop game on your phone, on a board that looks like th
 - **Support / contact email:** vihagamesstore@gmail.com
 - **Ads:** Yes (AdMob).  **App access:** all functionality available without login.
 - **Content rating (IARC):** no violence, no user-generated content, no gambling, no in-app purchases -> expect Everyone.
-- **Data safety:** collects nothing itself. Declare the AdMob SDK data: Device or other IDs (advertising ID) and approximate location (IP) for Advertising; not shared for other purposes; not encrypted-at-rest applicable; users cannot request deletion in-app.
+- **Data safety:** declare AdMob + Firebase Analytics SDK data: Device or other IDs (advertising ID, app instance ID) for Advertising and Analytics; App activity (app interactions) and App info and performance (crash/diagnostics) for Analytics; approximate location (IP) for Advertising and Analytics; not shared for other purposes; not encrypted-at-rest applicable; users cannot request deletion in-app.
 - **Advertising ID declaration:** Yes, used for advertising.
 
 ## Assets in this folder

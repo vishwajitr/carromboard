@@ -4,6 +4,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+// Firebase Analytics: enabled once app/google-services.json (from the Firebase console, package com.vishwajit.carrom) is present
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 // Release signing: ~/.carrom-signing/keystore.properties (outside the repo; back up the .jks and passwords)
 val keystoreProps = Properties().apply {
     File(System.getProperty("user.home"), ".carrom-signing/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
@@ -47,5 +49,7 @@ android {
 android.compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 dependencies {
     implementation("com.google.android.gms:play-services-ads:24.4.0")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-analytics")
     testImplementation("junit:junit:4.13.2")
 }
