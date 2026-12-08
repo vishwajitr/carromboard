@@ -336,11 +336,13 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         line(c, 66f, 66f, 330f, 330f)
         val d = 0.7071f
         arrowHead(c, 330f, 330f, d, d); arrowHead(c, 66f, 66f, -d, -d)
+        // circle centred on the diagonal, split by it: both arcs start on the centre side and run toward the pocket,
+        // the long one (150 deg) ends at the diagonal, the short one (130 deg) stops before it; each ends in an arrowhead
         val cx = 278f; val cy = 278f; val r = 50f
-        for (start in floatArrayOf(75f, 255f)) {            // two arcs, each ending in an arrowhead (clockwise)
-            c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), start, 120f, false, p)
-            val e = Math.toRadians((start + 120f).toDouble())
-            arrowHead(c, cx + r * cos(e).toFloat(), cy + r * sin(e).toFloat(), -sin(e).toFloat(), cos(e).toFloat())
+        for ((start, sweep) in listOf(60f to 150f, 30f to -130f)) {
+            c.drawArc(RectF(cx - r, cy - r, cx + r, cy + r), start, sweep, false, p)
+            val e = Math.toRadians((start + sweep).toDouble()); val dir = if (sweep > 0) 1f else -1f
+            arrowHead(c, cx + r * cos(e).toFloat(), cy + r * sin(e).toFloat(), -sin(e).toFloat() * dir, cos(e).toFloat() * dir)
         }
         p.style = Paint.Style.FILL; p.color = 0xFFF3E3C6.toInt(); c.drawCircle(158f, 158f, 11f, p)
         p.style = Paint.Style.STROKE; p.color = INK; c.drawCircle(158f, 158f, 11f, p)
