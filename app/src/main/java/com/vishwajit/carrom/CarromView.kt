@@ -53,6 +53,24 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
     private val single = kind != CLASSIC
     private var tScore = 0; private var combo = 0; private var timeLeft = TRIAL_SECONDS; private var shotsLeft = 0
     private var lastPocketCount = 0
+    /** True when the game ended in a way a rewarded ad can undo (Time Trial out of time, Challenge out of shots). */
+    var extendable = false; private set
+    /** The Challenge ended because a white coin was pocketed (the ad offer then undoes it). */
+    var whiteFail = false; private set
+
+    /** Rewarded-ad bonus: +30 s in Time Trial, +3 shots in Challenge; play resumes where it stopped. */
+    fun extend() {
+        if (!extendable) return
+        extendable = false; over = false
+        if (kind == TRIAL) { timeLeft += 30f; msg = "+30 seconds!" }
+        else if (whiteFail) {
+            for (d in discs) if (!d.alive && d.type == WHITE) respawn(d)
+            if (shotsLeft <= 0) shotsLeft = 1
+            whiteFail = false; msg = "White coin put back"
+        } else { shotsLeft += 3; msg = "+3 shots!" }
+        moving = discs.any { it.moving }
+        if (!moving) placeStriker()
+    }
     private val H = 1f / 240f
     private val striker = Disc(STRIKER, 500f, 870f, 24f, 2.5f)
     private val queen = Disc(QUEEN, 500f, 500f, 18f, 1f)
@@ -163,6 +181,7 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
             if (whiteIn || left(BLACK) == 0 || shotsLeft <= 0) {
                 over = true
                 val won = !whiteIn && left(BLACK) == 0
+                extendable = !won; whiteFail = whiteIn
                 msg = if (won) "Level $chLevel cleared!" else if (whiteIn) "Failed: you pocketed a white coin" else "Out of shots"
                 val m = msg; post { onOver(m, won, chLevel) }
                 return
@@ -277,7 +296,7 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         if (pocketed.size > before) Sfx.play(2)
         if (kind == TRIAL && !over) {
             timeLeft -= min((now - tNs) / 1e9f, 0.1f)
-            if (timeLeft <= 0f) { timeLeft = 0f; over = true; moving = false; msg = "Time's up!"; val sc2 = tScore; post { onOver("Time's up! Score $sc2", true, sc2) } }
+            if (timeLeft <= 0f) { timeLeft = 0f; over = true; moving = false; extendable = true; msg = "Time's up!"; val sc2 = tScore; post { onOver("Time's up! Score $sc2", true, sc2) } }
         }
         tNs = now
         if (moving && discs.none { it.moving }) endShot()

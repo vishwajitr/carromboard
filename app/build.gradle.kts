@@ -32,6 +32,7 @@ android {
         manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
         buildConfigField("String", "BANNER_ID", "\"ca-app-pub-3940256099942544/9214589741\"")
         buildConfigField("String", "INTERSTITIAL_ID", "\"ca-app-pub-3940256099942544/1033173712\"")
+        buildConfigField("String", "REWARDED_ID", "\"ca-app-pub-3940256099942544/5224354917\"")
     }
     buildFeatures { buildConfig = true }
     buildTypes {
@@ -43,6 +44,8 @@ android {
             (findProperty("CARROM_ADMOB_APP") as String?)?.let { manifestPlaceholders["admobAppId"] = it }
             (findProperty("CARROM_ADMOB_BANNER") as String?)?.let { buildConfigField("String", "BANNER_ID", "\"$it\"") }
             (findProperty("CARROM_ADMOB_INTERSTITIAL") as String?)?.let { buildConfigField("String", "INTERSTITIAL_ID", "\"$it\"") }
+            // rewarded: real unit from CARROM_ADMOB_REWARDED; without it the release build hides the "watch ad" offers
+            buildConfigField("String", "REWARDED_ID", "\"${findProperty("CARROM_ADMOB_REWARDED") ?: ""}\"")
         }
     }
 }

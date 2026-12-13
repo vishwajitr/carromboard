@@ -19,6 +19,8 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 
 class MainActivity : Activity() {
     private var vsAi = true
@@ -28,9 +30,11 @@ class MainActivity : Activity() {
     private var level = 1
     private var inGame = false
     private var interstitial: InterstitialAd? = null
+    private var rewarded: RewardedAd? = null
+    private var lastFullAd = System.currentTimeMillis()   // last full-screen ad closed; starts at launch = no interstitial in the first minute
     private var banner: AdView? = null
 
-    override fun onCreate(b: Bundle?) { super.onCreate(b); level = prefs.getInt("level", 1); chLevel = prefs.getInt("challenge", 1); skin = prefs.getInt("skin", 0); Ui.t = THEMES[prefs.getInt("theme", 0).coerceIn(0, THEMES.size - 1)]; Sfx.on = prefs.getBoolean("sound", true); Sfx.init(this); MobileAds.initialize(this); loadInterstitial(); menu() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); level = prefs.getInt("level", 1); chLevel = prefs.getInt("challenge", 1); skin = prefs.getInt("skin", 0); Ui.t = THEMES[prefs.getInt("theme", 0).coerceIn(0, THEMES.size - 1)]; Sfx.on = prefs.getBoolean("sound", true); Sfx.init(this); MobileAds.initialize(this); loadInterstitial(); loadRewarded(); menu() }
 
     override fun onDestroy() { banner?.destroy(); super.onDestroy() }
 
@@ -39,20 +43,40 @@ class MainActivity : Activity() {
         override fun onAdFailedToLoad(e: LoadAdError) { interstitial = null }
     })
 
-    /** Show the between-games interstitial if one is ready, then continue. */
+    private fun loadRewarded() {
+        if (BuildConfig.REWARDED_ID.isEmpty()) return
+        RewardedAd.load(this, BuildConfig.REWARDED_ID, AdRequest.Builder().build(), object : RewardedAdLoadCallback() {
+            override fun onAdLoaded(ad: RewardedAd) { rewarded = ad }
+            override fun onAdFailedToLoad(e: LoadAdError) { rewarded = null }
+        })
+    }
+
+    /** Interstitial between screens (game end, Home, Restart), at most one full-screen ad per minute, then continue. */
     private fun afterAd(next: () -> Unit) {
         val ad = interstitial
-        if (ad == null) { next(); return }
+        if (ad == null || System.currentTimeMillis() - lastFullAd < 60_000) { next(); return }
         interstitial = null
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() { loadInterstitial(); next() }
+            override fun onAdDismissedFullScreenContent() { lastFullAd = System.currentTimeMillis(); loadInterstitial(); next() }
             override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) { loadInterstitial(); next() }
         }
         ad.show(this)
     }
 
+    /** Rewarded ad: [done] gets true only if the player watched to the end. */
+    private fun showRewarded(done: (Boolean) -> Unit) {
+        val ad = rewarded ?: return done(false)
+        rewarded = null
+        var earned = false
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdDismissedFullScreenContent() { lastFullAd = System.currentTimeMillis(); loadRewarded(); done(earned) }
+            override fun onAdFailedToShowFullScreenContent(e: com.google.android.gms.ads.AdError) { loadRewarded(); done(false) }
+        }
+        ad.show(this) { earned = true }
+    }
+
     private var inSettings = false
-    @Deprecated("ok") override fun onBackPressed() { if (inGame || inSettings) menu() else super.onBackPressed() }
+    @Deprecated("ok") override fun onBackPressed() { if (inGame) afterAd { menu() } else if (inSettings) menu() else super.onBackPressed() }
 
     private fun button(label: String, fill: Boolean, onClick: () -> Unit) = Button(this).apply {
         text = label; setTextColor(if (fill) Ui.ON_ACC else Ui.TEXT)
@@ -131,15 +155,24 @@ class MainActivity : Activity() {
 
     private fun play(): Unit {
         inGame = true
-        val game = CarromView(this, kind, vsAi, level, chLevel) { result, won, score ->
+        lateinit var game: CarromView
+        game = CarromView(this, kind, vsAi, level, chLevel) { result, won, score ->
             var text = result
             if (kind == TRIAL && score > prefs.getInt("best", 0)) { prefs.edit().putInt("best", score).apply(); text += "\nNew best!" }
             else if (kind == TRIAL) text += "\nBest: ${prefs.getInt("best", 0)}"
             val next = kind == CHALLENGE && won
             if (next && chLevel < CHALLENGE_LEVELS) { chLevel++; prefs.edit().putInt("challenge", chLevel).apply() }
-            AlertDialog.Builder(this).setTitle(if (kind == CHALLENGE) (if (won) "Level cleared" else "Level failed") else "Game over").setMessage(text).setCancelable(false)
-                .setPositiveButton(if (next) "Next level" else if (kind == CHALLENGE) "Retry" else "Play again") { _, _ -> afterAd { play() } }
-                .setNegativeButton("Menu") { _, _ -> afterAd { menu() } }.show()
+            fun showOver() {
+                val dlg = AlertDialog.Builder(this).setTitle(if (kind == CHALLENGE) (if (won) "Level cleared" else "Level failed") else "Game over").setMessage(text).setCancelable(false)
+                    .setPositiveButton(if (next) "Next level" else if (kind == CHALLENGE) "Retry" else "Play again") { _, _ -> afterAd { play() } }
+                    .setNegativeButton("Menu") { _, _ -> afterAd { menu() } }
+                if (game.extendable && rewarded != null)
+                    dlg.setNeutralButton(if (kind == TRIAL) "\u25B6 Watch ad: +30 s" else if (game.whiteFail) "\u25B6 Watch ad: undo" else "\u25B6 Watch ad: +3 shots") { _, _ ->
+                        showRewarded { earned -> if (earned) game.extend() else showOver() }
+                    }
+                dlg.show()
+            }
+            showOver()
         }
         banner?.destroy()
         banner = AdView(this).apply { setAdSize(AdSize.BANNER); adUnitId = BuildConfig.BANNER_ID; loadAd(AdRequest.Builder().build()) }
@@ -153,16 +186,17 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
-            addView(pill("\u2039 Home") { menu() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (44 * d).toInt()))
+            addView(pill("\u2039 Home") { afterAd { menu() } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (44 * d).toInt()))
             addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(pill("Restart") { play() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (44 * d).toInt()))
+            addView(pill("Restart") { afterAd { play() } }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (44 * d).toInt()))
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = screenBg()
             addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(game, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (8 * d).toInt() })
+            addView(banner, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (50 * d).toInt()).apply {   // fixed 50dp (AdSize.BANNER): board doesn't jump when the ad loads
+                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (8 * d).toInt() })
             @Suppress("DEPRECATION")
             setOnApplyWindowInsetsListener { v, ins -> v.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom); ins }
         }
