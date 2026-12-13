@@ -34,7 +34,7 @@ class MainActivity : Activity() {
     private var lastFullAd = System.currentTimeMillis()   // last full-screen ad closed; starts at launch = no interstitial in the first minute
     private var banner: AdView? = null
 
-    override fun onCreate(b: Bundle?) { super.onCreate(b); level = prefs.getInt("level", 1); chLevel = prefs.getInt("challenge", 1); skin = prefs.getInt("skin", 0); Ui.t = THEMES[prefs.getInt("theme", 0).coerceIn(0, THEMES.size - 1)]; Sfx.on = prefs.getBoolean("sound", true); Sfx.init(this); MobileAds.initialize(this); loadInterstitial(); loadRewarded(); menu() }
+    override fun onCreate(b: Bundle?) { super.onCreate(b); level = prefs.getInt("level", 1); chLevel = prefs.getInt("challenge", 1); skin = prefs.getInt("skin", 0); Ui.t = THEMES[prefs.getInt("theme", 0).coerceIn(0, THEMES.size - 1)]; Sfx.on = prefs.getBoolean("sound", true); Sfx.init(this); warmUpPhysics(); MobileAds.initialize(this); loadInterstitial(); loadRewarded(); menu() }
 
     override fun onDestroy() { banner?.destroy(); super.onDestroy() }
 

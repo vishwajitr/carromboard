@@ -60,3 +60,18 @@ fun step(discs: List<Disc>, dt: Float, out: MutableList<Disc>) {
         b.vx += j2 / b.m * nx; b.vy += j2 / b.m * ny
     }
 }
+
+/** Run a few throwaway breaks off the UI thread so ART compiles [step] before the player's first real break
+ *  (cold, the first break cost up to ~29 ms of physics per frame vs ~1.6 ms once warm). */
+fun warmUpPhysics() = Thread {
+    // ponytail: onImpact is still null here (set when the first game opens); a game started mid-warm-up could hear a stray click
+    repeat(3) {
+        val ds = arrayListOf(Disc(STRIKER, 500f, 870f, 24f, 2.5f).apply { vy = -2600f }, Disc(QUEEN, 500f, 500f, 19f, 1f))
+        for (k in 0 until 18) {
+            val r = if (k < 6) 38f else 76f; val a = Math.toRadians(if (k < 6) k * 60.0 else (k - 6) * 30.0)
+            ds.add(Disc(if (k % 2 == 0) WHITE else BLACK, 500f + r * kotlin.math.cos(a).toFloat(), 500f + r * kotlin.math.sin(a).toFloat(), 18f, 1f))
+        }
+        val out = ArrayList<Disc>()
+        for (i in 0 until 240 * 6) { if (ds.none { it.moving }) break; step(ds, 1f / 240f, out) }
+    }
+}.apply { priority = Thread.MIN_PRIORITY }.start()

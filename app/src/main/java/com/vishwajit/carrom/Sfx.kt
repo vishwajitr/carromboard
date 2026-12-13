@@ -36,6 +36,7 @@ object Sfx {
         if (pool != null) return
         val sp = SoundPool.Builder().setMaxStreams(6)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).build()).build()
+        sp.setOnLoadCompleteListener { p, id, ok -> if (ok == 0) p.play(id, 0f, 0f, 0, 0, 1f) }   // silent first play: opens the audio path before the first real hit
         val specs = listOf(floatArrayOf(1500f, 900f, 70f, 9f), floatArrayOf(380f, 260f, 80f, 8f), floatArrayOf(700f, 160f, 260f, 5f))
         for ((i, s) in specs.withIndex()) {
             val f = File(c.cacheDir, "sfx$i.wav"); f.writeBytes(wav(s[0], s[1], s[2].toInt(), s[3]))
