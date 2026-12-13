@@ -1,6 +1,7 @@
 package com.vishwajit.carrom
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -244,10 +245,30 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         return true
     }
 
+    // The board and coin looks never change during a game: draw them once into bitmaps at screen scale
+    // and blit those each frame, instead of re-drawing grain, nets and gradients 60 times a second.
+    private var boardBm: Bitmap? = null; private var cacheScale = 0f
+    private val sprites = HashMap<Int, Bitmap>()
+    private val bmPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val dst = RectF()
+
+    private fun ensureCache() {
+        if (boardBm != null && cacheScale == sc) return
+        cacheScale = sc
+        val n = ((B + 90f) * sc).toInt().coerceAtLeast(1)
+        boardBm = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888).also { val bc = Canvas(it); bc.scale(sc, sc); bc.translate(45f, 45f); drawBoard(bc) }
+        sprites.clear()
+        for (t in intArrayOf(WHITE, BLACK, QUEEN, STRIKER)) {
+            val r = if (t == STRIKER) striker.r else queen.r
+            val m = ((2 * r + 6f) * sc).toInt().coerceAtLeast(1)
+            sprites[t] = Bitmap.createBitmap(m, m, Bitmap.Config.ARGB_8888).also { val bc = Canvas(it); bc.scale(sc, sc); drawDisc(bc, Disc(t, r + 3f, r + 3f, r, 1f)) }
+        }
+    }
+
     override fun onDraw(c: Canvas) {
         val now = System.nanoTime()
         if (lastNs == 0L) lastNs = now
-        acc += min((now - lastNs) / 1e9f, 0.05f); lastNs = now
+        acc += min((now - lastNs) / 1e9f, 0.1f); lastNs = now
         val before = pocketed.size
         while (acc >= H) {
             if (moving) step(discs, H, pocketed)
@@ -265,10 +286,14 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         sc = min(width, height) / (B + 140f); ox = (width - B * sc) / 2; oy = (height - B * sc) / 2
         drawHud(c)
         c.save(); c.translate(ox, oy); c.scale(sc, sc)
-        drawBoard(c)
+        ensureCache()
+        dst.set(-45f, -45f, B + 45f, B + 45f); c.drawBitmap(boardBm!!, null, dst, bmPaint)
         p.style = Paint.Style.FILL; p.color = 0x48000000
         for (d in discs) if (d.alive) c.drawCircle(d.x + 3f, d.y + 5f, d.r, p)
-        for (d in discs) if (d.alive) drawDisc(c, d)
+        for (d in discs) if (d.alive) {
+            val pad = d.r + 3f
+            dst.set(d.x - pad, d.y - pad, d.x + pad, d.y + pad); c.drawBitmap(sprites.getValue(d.type), null, dst, bmPaint)
+        }
         if (mode == 2 && !moving) drawAim(c)
         c.restore()
         postInvalidateOnAnimation()
@@ -447,7 +472,7 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
     private fun edgeOf(t: Int) = when (t) { WHITE -> 0xFF7A5C34; BLACK -> 0xFF0D0B0A; QUEEN -> 0xFF7E1F1F; else -> SKINS[skin].second }.toInt()
 
     private fun drawDisc(c: Canvas, d: Disc) {
-        p.style = Paint.Style.FILL
+        p.style = Paint.Style.FILL; p.color = Color.BLACK      // opaque: paint alpha also scales the gradient
         val base = fillOf(d.type)
         p.shader = RadialGradient(d.x - d.r * 0.35f, d.y - d.r * 0.35f, d.r * 1.25f, mix(base, 0.22f), base, Shader.TileMode.CLAMP)
         c.drawCircle(d.x, d.y, d.r, p); p.shader = null
