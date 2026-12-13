@@ -18,6 +18,16 @@ Carrom is the classic tabletop game on your phone, on a board that looks like th
 
 Carrom board game, also known as carrom pool or karom: a classic Indian board game for 1 or 2 players. Free carrom game with offline play.
 
+**Release notes (1.3):**
+```
+<en-GB>
+Smoother play: strikes and the opening break no longer stutter.
+Out of time or shots? Watch a short video for +30 seconds in Time Trial, or +3 shots in Challenge.
+Firebase Analytics added to help improve the game.
+Bug fixes and performance improvements.
+</en-GB>
+```
+
 **Release notes (1.1):** Real carrom board design, new Time Trial, Challenge and Practice modes, colour themes, striker choice and sound.
 
 ## Console answers
