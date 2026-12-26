@@ -238,13 +238,16 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         fire(s.vx, s.vy)
     }
 
+    private val SLIDE_Y = B + 130f   // slider under the board; its knob is always straight below (or above) the striker
+    private fun canPlay() = !over && !moving && !(vsAi && turn == 1)
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (over || moving || (vsAi && turn == 1)) return true
+        if (!canPlay()) { mode = 0; return true }
         val bx = (e.x - ox) / sc; val by = (e.y - oy) / sc
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (hypot(bx - striker.x, by - striker.y) < 70f) { mode = 2; aimX = bx; aimY = by }
-                else if (kotlin.math.abs(by - striker.y) < 80f) { mode = 1; striker.x = bx.coerceIn(190f, 810f) }
+                else if (kotlin.math.abs(by - striker.y) < 80f || kotlin.math.abs(by - SLIDE_Y) < 75f) { mode = 1; striker.x = bx.coerceIn(190f, 810f) }
             }
             MotionEvent.ACTION_MOVE -> when (mode) {
                 1 -> striker.x = bx.coerceIn(190f, 810f)
@@ -313,6 +316,7 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
             val pad = d.r + 3f
             dst.set(d.x - pad, d.y - pad, d.x + pad, d.y + pad); c.drawBitmap(sprites.getValue(d.type), null, dst, bmPaint)
         }
+        drawSlider(c)
         if (mode == 2 && !moving) drawAim(c)
         c.restore()
         postInvalidateOnAnimation()
@@ -366,9 +370,9 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
             mode == 2 && hypot(striker.x - aimX, striker.y - aimY) <= CANCEL_R -> "Release here = cancel  \u00b7  drag further back to aim"
             mode == 2 -> "Power ${(power(hypot(striker.x - aimX, striker.y - aimY)) * 100).toInt()}%  \u00b7  release to shoot, or drag back into the ring to cancel"
             shotMsg.isNotEmpty() -> shotMsg
-            else -> "Slide to place  \u00b7  drag back from the striker to aim  \u00b7  release in the ring to cancel"
+            else -> "Slide the bar to move  \u00b7  drag back from the striker to aim"
         }
-        c.drawText(hint, width / 2f, oy + B * sc + 130f * sc, p)
+        c.drawText(hint, width / 2f, oy + B * sc + 235f * sc, p)
     }
 
     private val INK = 0xFF1B1410.toInt()
@@ -500,6 +504,13 @@ class CarromView(ctx: Context, private val kind: Int, private val vsAi: Boolean,
         p.strokeWidth = 2f
         if (d.type == STRIKER) p.color = 0x99FFFFFF.toInt() else p.color = (edgeOf(d.type) and 0x00FFFFFF) or 0x8C000000.toInt()
         c.drawCircle(d.x, d.y, d.r * (if (d.type == STRIKER) 0.55f else 0.62f), p)
+    }
+
+    /** Bar with a big knob for moving the striker; the knob is hidden while it can't be moved. */
+    private fun drawSlider(c: Canvas) {
+        p.style = Paint.Style.FILL; p.color = Ui.CARD
+        c.drawRoundRect(RectF(140f, SLIDE_Y - 26f, 860f, SLIDE_Y + 26f), 26f, 26f, p)
+        if (canPlay()) drawDisc(c, Disc(STRIKER, striker.x, SLIDE_Y, 44f, 1f))
     }
 
     private fun drawAim(c: Canvas) {
