@@ -1,6 +1,6 @@
 # Google Play listing - Carrom
 
-**App name:** Carrom  (package `com.vishwajit.carrom`, version 1.3, versionCode 4)
+**App name:** Carrom  (package `com.vishwajit.carrom`, version 1.4, versionCode 5)
 **Short description (80):** Real carrom board: play the computer or a friend, Time Trial and 80 challenges.
 **Category:** Games > Board  |  **Contains ads:** Yes  |  **Target audience:** 13+ (not designed for children)
 
@@ -17,6 +17,13 @@ Carrom is the classic tabletop game on your phone, on a board that looks like th
 - Works offline, no login needed
 
 Carrom board game, also known as carrom pool or karom: a classic Indian board game for 1 or 2 players. Free carrom game with offline play.
+
+**Release notes (1.4):**
+```
+<en-GB>
+Easier striker control: slide the new bar under the board to move your striker into place.
+</en-GB>
+```
 
 **Release notes (1.3):**
 ```
